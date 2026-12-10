@@ -1,18 +1,18 @@
 /** Tableau de bord (§5) : indicateurs et graphiques, global (admin) ou par chef. */
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { AlarmClock, CheckCircle2, CircleDashed, FolderKanban, Loader, Plus } from 'lucide-react';
+import { AlarmClock, CalendarClock, CheckCircle2, ChevronRight, CircleDashed, FolderKanban, Loader, Plus, Printer, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { DashboardDTO } from '@gp/shared';
 import { errorMessage } from '../api/client';
 import { useDashboard } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { EmptyState, ErrorState, Skeleton } from '../components/Feedback';
-import { AnimatedNumber, FadeIn, HoverCard } from '../components/Motion';
+import { CountUp, FadeIn, HoverCard } from '../components/Motion';
 import { Button, PageHeader, Progress } from '../components/ui';
 import { ProjectFormModal } from '../forms/ProjectForm';
 import { gradFor, initialsOf } from '../lib/colors';
-import { plural, PROJECT_STATUS_LABELS, TASK_PRIORITY_LABELS } from '../lib/format';
+import { fullName, initials, plural, PROJECT_STATUS_LABELS, TASK_PRIORITY_LABELS } from '../lib/format';
 
 const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
@@ -45,7 +45,7 @@ function Stat({ label, value, icon, grad, meta, metaTone = 'good', to }: StatPro
         </span>
       </div>
       <div className="stat__value">
-        <AnimatedNumber value={value} />
+        <CountUp value={value} />
       </div>
       <div className={`stat__meta ${metaTone === 'danger' ? 'stat__meta--danger' : metaTone === 'muted' ? 'stat__meta--muted' : ''}`}>{meta}</div>
     </HoverCard>
@@ -77,7 +77,7 @@ function StatusDonut({ d }: { d: DashboardDTO }) {
           <div style={{ position: 'relative', height: 230 }}>
             <ResponsiveContainer>
               <PieChart>
-                <Pie data={data} dataKey="value" nameKey="name" innerRadius="68%" outerRadius="96%" paddingAngle={3} cornerRadius={6} stroke="none" startAngle={90} endAngle={-270} isAnimationActive={false}>
+                <Pie data={data} dataKey="value" nameKey="name" innerRadius="68%" outerRadius="96%" paddingAngle={3} cornerRadius={6} stroke="none" startAngle={90} endAngle={-270} isAnimationActive animationBegin={150} animationDuration={900} animationEasing="ease-out">
                   {data.map((s) => (
                     <Cell key={s.key} fill={s.color} />
                   ))}
@@ -191,6 +191,82 @@ function SmallBars({ title, sub, rows }: { title: string; sub: string; rows: { l
   );
 }
 
+/** Charge de travail par employé : barres empilées (non commencées, en cours, terminées). */
+function Workload({ d }: { d: DashboardDTO }) {
+  const navigate = useNavigate();
+  const rows = d.chargeParEmploye;
+  const max = Math.max(1, ...rows.map((r) => r.nonCommencees + r.enCours + r.terminees));
+  return (
+    <section className="glass card" aria-labelledby="workload-title">
+      <div className="card__head">
+        <div>
+          <h2 className="card__title" id="workload-title">
+            Charge par employé
+          </h2>
+          <p className="card__sub">Tâches assignées dans {d.perimetre === 'GLOBAL' ? 'tous les projets' : 'vos projets'} · triées par travail restant</p>
+        </div>
+        <div className="legend legend--inline" aria-hidden>
+          <span>
+            <i className="legend__dot grad-grey" /> Non commencées
+          </span>
+          <span>
+            <i className="legend__dot grad-blue" /> En cours
+          </span>
+          <span>
+            <i className="legend__dot grad-emerald" /> Terminées
+          </span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState icon={<Users size={24} />} title="Aucun employé" text="Les comptes employés créés par l’administrateur apparaîtront ici." />
+      ) : (
+        <div className="bars">
+          {rows.map((r) => {
+            const total = r.nonCommencees + r.enCours + r.terminees;
+            return (
+              <div
+                key={r.id}
+                className="bars__row bars__row--link"
+                role="link"
+                tabIndex={0}
+                aria-label={`${fullName(r)} : ${r.nonCommencees} non commencées, ${r.enCours} en cours, ${r.terminees} terminées, ${r.enRetard} en retard. Voir ses tâches`}
+                onClick={() => navigate(`/taches?assigneeId=${r.id}`)}
+                onKeyDown={(e) => e.key === 'Enter' && navigate(`/taches?assigneeId=${r.id}`)}
+              >
+                <span className="avatar avatar--sm" aria-hidden>
+                  {initials(r)}
+                </span>
+                <span className="bars__name">{fullName(r)}</span>
+                <div className="stack-bar" aria-hidden>
+                  <div className="stack-bar__track" style={{ width: `${(total / max) * 100}%` }}>
+                    {r.nonCommencees ? <span className="grad-grey" style={{ flex: r.nonCommencees }} /> : null}
+                    {r.enCours ? <span className="grad-blue" style={{ flex: r.enCours }} /> : null}
+                    {r.terminees ? <span className="grad-emerald" style={{ flex: r.terminees }} /> : null}
+                  </div>
+                </div>
+                <span className="bars__value">
+                  {total === 0 ? (
+                    <span className="muted">Aucune tâche</span>
+                  ) : (
+                    <>
+                      {r.nonCommencees + r.enCours} à faire
+                      {r.enRetard > 0 ? (
+                        <div className="xsmall date-overdue" style={{ fontWeight: 600 }}>
+                          {r.enRetard} en retard
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function DashboardPage() {
   const { user } = useAuth();
   const q = useDashboard();
@@ -210,13 +286,23 @@ export function DashboardPage() {
               : 'Vue de vos projets'
         }
         actions={
-          isChef ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus size={16} aria-hidden /> Nouveau projet
+          <>
+            <Button onClick={() => window.print()} disabled={!d} title="Imprimer le tableau de bord ou l’enregistrer en PDF">
+              <Printer size={15} aria-hidden /> Imprimer / PDF
             </Button>
-          ) : null
+            {isChef ? (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus size={16} aria-hidden /> Nouveau projet
+              </Button>
+            ) : null}
+          </>
         }
       />
+      {d ? (
+        <p className="print-only small">
+          Imprimé le {new Date().toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })} par {user ? fullName(user) : ''}
+        </p>
+      ) : null}
       {q.isPending ? (
         <div className="grid grid--stats">
           {Array.from({ length: 5 }, (_, i) => (
@@ -281,6 +367,21 @@ export function DashboardPage() {
               />
             </div>
           </FadeIn>
+          {d.tachesEcheanceProche > 0 ? (
+            <FadeIn delay={0.03}>
+              <Link className="glass notice notice--warning" to="/taches?dueSoon=true">
+                <span className="notice__icon grad-orange" aria-hidden>
+                  <CalendarClock size={16} />
+                </span>
+                <span>
+                  <strong>{plural(d.tachesEcheanceProche, 'tâche arrive', 'tâches arrivent')} à échéance</strong> aujourd’hui ou dans les 2 prochains jours.
+                </span>
+                <span className="notice__cta">
+                  Voir <ChevronRight size={15} aria-hidden />
+                </span>
+              </Link>
+            </FadeIn>
+          ) : null}
           <FadeIn delay={0.05}>
             <div className="grid grid--main-side">
               <ProjectBars d={d} />
@@ -308,6 +409,9 @@ export function DashboardPage() {
                 ]}
               />
             </div>
+          </FadeIn>
+          <FadeIn delay={0.15}>
+            <Workload d={d} />
           </FadeIn>
         </div>
       )}

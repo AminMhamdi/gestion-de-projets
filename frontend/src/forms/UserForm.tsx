@@ -4,9 +4,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { MANAGEABLE_ROLES, passwordSchema, userCreateSchema, type UserDTO } from '@gp/shared';
-import { userApi, useMutate } from '../api/hooks';
+import { userApi, useAvailability, useMutate } from '../api/hooks';
 import { Alert, useToast } from '../components/Feedback';
-import { Modal } from '../components/Modal';
+import { Modal, ModalCancelButton } from '../components/Modal';
 import { Button, SelectField, TextField } from '../components/ui';
 import { fullName, ROLE_LABELS } from '../lib/format';
 import { applyServerErrors } from './useServerErrors';
@@ -24,6 +24,7 @@ export function UserFormModal({ user, onClose }: { user?: UserDTO; onClose: () =
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors, isSubmitting, dirtyFields, isDirty },
   } = useForm<FormIn, unknown, FormOut>({
     resolver: zodResolver(user ? editSchema : userCreateSchema),
@@ -58,8 +59,16 @@ export function UserFormModal({ user, onClose }: { user?: UserDTO; onClose: () =
     }
   });
 
+  const email = (watch('email') ?? '').trim().toLowerCase();
+  const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+  const availability = useAvailability(
+    '/users/email-available',
+    { email, excludeId: user?.id },
+    emailLooksValid && email !== user?.email.toLowerCase(),
+  );
+  const emailTaken = availability === 'taken';
   return (
-    <Modal title={user ? `Modifier ${fullName(user)}` : 'Nouvel utilisateur'} onClose={onClose} busy={isSubmitting}>
+    <Modal title={user ? `Modifier ${fullName(user)}` : 'Nouvel utilisateur'} onClose={onClose} busy={isSubmitting} dirty={isDirty}>
       <form className="stack" onSubmit={onSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
         <div className="form-grid">
@@ -71,8 +80,8 @@ export function UserFormModal({ user, onClose }: { user?: UserDTO; onClose: () =
               type="email"
               required
               autoComplete="off"
-              hint="Sert d’identifiant de connexion. Elle doit être unique."
-              error={errors.email?.message}
+              hint={availability === 'checking' ? 'Vérification de l’adresse…' : availability === 'available' ? 'Adresse disponible.' : 'Sert d’identifiant de connexion. Elle doit être unique.'}
+              error={errors.email?.message ?? (emailTaken ? 'Cette adresse est déjà utilisée par un autre compte. Chaque personne doit avoir sa propre adresse : vérifiez l’orthographe ou utilisez une autre adresse.' : undefined)}
               {...register('email')}
             />
           </div>
@@ -108,10 +117,14 @@ export function UserFormModal({ user, onClose }: { user?: UserDTO; onClose: () =
           </div>
         </div>
         <div className="form-actions">
-          <Button onClick={onClose} disabled={isSubmitting}>
-            Annuler
-          </Button>
-          <Button type="submit" variant="primary" loading={isSubmitting} disabled={user ? !isDirty : false}>
+          <ModalCancelButton disabled={isSubmitting} />
+          <Button
+            type="submit"
+            variant="primary"
+            loading={isSubmitting}
+            disabled={emailTaken || (user ? !isDirty : false)}
+            title={emailTaken ? 'Cette adresse est déjà utilisée : modifiez-la pour continuer.' : user && !isDirty ? 'Aucune modification à enregistrer.' : undefined}
+          >
             {user ? 'Enregistrer' : 'Créer le compte'}
           </Button>
         </div>

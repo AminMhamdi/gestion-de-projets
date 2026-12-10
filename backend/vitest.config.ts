@@ -13,6 +13,8 @@ export default defineConfig({
       JWT_SECRET: 'secret-de-test-uniquement-0123456789-abcdefghijkl',
       BCRYPT_COST: '10',
       LOGIN_RATE_LIMIT: '1000',
+      LOGIN_RATE_LIMIT_PER_EMAIL: '1000',
+      API_RATE_LIMIT: '100000',
       APP_TIMEZONE: 'Africa/Tunis',
       LOG_LEVEL: 'silent',
     },

@@ -5,19 +5,24 @@
  */
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlarmClock, CheckCircle2, Circle, Loader, Plus, RotateCcw, Search } from 'lucide-react';
+import { AlarmClock, CalendarClock, CheckCircle2, Circle, Download, KanbanSquare, List, Loader, Plus, RotateCcw, Search } from 'lucide-react';
 import { TASK_PRIORITIES, TASK_STATUSES } from '@gp/shared';
-import { useEmployees, useMyTasksSummary, useProjects, useTasks, type TaskQuery } from '../api/hooks';
+import { tasksExportUrl, useEmployees, useMyTasksSummary, useProjects, useTasks, type TaskQuery } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { Skeleton } from '../components/Feedback';
-import { AnimatedNumber, HoverCard } from '../components/Motion';
+import { KanbanBoard } from '../components/KanbanBoard';
+import { CountUp, HoverCard } from '../components/Motion';
+import { SavedFilters } from '../components/SavedFilters';
 import { TaskList, type SortField } from '../components/TaskList';
 import { Button, PageHeader } from '../components/ui';
 import { TaskFormModal } from '../forms/TaskForm';
 import { fullName, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS } from '../lib/format';
 import { useDebounced } from '../lib/useDebounced';
 
-const FILTER_KEYS = ['q', 'projectId', 'statut', 'priorite', 'assigneeId', 'dateFrom', 'dateTo', 'overdue'] as const;
+const FILTER_KEYS = ['q', 'projectId', 'statut', 'priorite', 'assigneeId', 'dateFrom', 'dateTo', 'overdue', 'dueSoon'] as const;
+
+/** Nombre maximal de cartes chargées en vue Kanban. */
+const KANBAN_LIMIT = 100;
 
 function MySummary() {
   const s = useMyTasksSummary();
@@ -25,10 +30,11 @@ function MySummary() {
     { label: 'Non commencées', value: s.data?.nonCommencees, icon: <Circle size={17} />, grad: 'grad-grey' },
     { label: 'En cours', value: s.data?.enCours, icon: <Loader size={17} />, grad: 'grad-blue' },
     { label: 'Terminées', value: s.data?.terminees, icon: <CheckCircle2 size={17} />, grad: 'grad-emerald' },
+    { label: 'Échéance proche', value: s.data?.echeanceProche, icon: <CalendarClock size={17} />, grad: 'grad-orange' },
     { label: 'En retard', value: s.data?.enRetard, icon: <AlarmClock size={17} />, grad: 'grad-red' },
   ];
   return (
-    <div className="grid grid--4" style={{ marginBottom: 16 }}>
+    <div className="grid grid--stats" style={{ marginBottom: 16 }}>
       {items.map((i) => (
         <HoverCard key={i.label} className="glass stat">
           <div className="stat__top">
@@ -37,7 +43,7 @@ function MySummary() {
               {i.icon}
             </span>
           </div>
-          <div className="stat__value">{i.value === undefined ? <Skeleton height={32} width={48} /> : <AnimatedNumber value={i.value} />}</div>
+          <div className="stat__value">{i.value === undefined ? <Skeleton height={32} width={48} /> : <CountUp value={i.value} />}</div>
         </HoverCard>
       ))}
     </div>
@@ -83,7 +89,8 @@ export function TasksPage() {
     page: Number(get('page')) || 1,
     pageSize: 20,
   };
-  const tasks = useTasks(query, !dateRangeError);
+  const kanban = get('vue') === 'kanban';
+  const tasks = useTasks(kanban ? { ...query, page: 1, pageSize: KANBAN_LIMIT } : query, !dateRangeError);
   const activeFilters = FILTER_KEYS.filter((k) => get(k)).length;
 
   const onSort = (field: SortField) => {
@@ -103,11 +110,30 @@ export function TasksPage() {
               : 'Toutes les tâches de tous les projets (lecture seule).'
         }
         actions={
-          isChef ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus size={16} aria-hidden /> Nouvelle tâche
-            </Button>
-          ) : null
+          <>
+            <div className="segmented" role="group" aria-label="Affichage">
+              <button type="button" aria-pressed={!kanban} onClick={() => update({ vue: undefined }, false)}>
+                <List size={14} aria-hidden /> Liste
+              </button>
+              <button type="button" aria-pressed={kanban} onClick={() => update({ vue: 'kanban' }, false)}>
+                <KanbanSquare size={14} aria-hidden /> Kanban
+              </button>
+            </div>
+            <a
+              className={`btn ${dateRangeError ? 'is-disabled' : ''}`}
+              href={dateRangeError ? undefined : tasksExportUrl(query)}
+              aria-disabled={!!dateRangeError}
+              download
+              title={dateRangeError ? 'Corrigez la plage de dates avant d’exporter.' : 'Télécharger la liste filtrée (Excel, CSV)'}
+            >
+              <Download size={15} aria-hidden /> Exporter
+            </a>
+            {isChef ? (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus size={16} aria-hidden /> Nouvelle tâche
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -209,9 +235,22 @@ export function TasksPage() {
               onChange={(e) => update({ dateTo: e.target.value })}
             />
           </div>
+          {/* « En retard » et « Échéance proche » s'excluent : cocher l'un décoche l'autre. */}
           <label className="check">
-            <input type="checkbox" checked={get('overdue') === 'true'} onChange={(e) => update({ overdue: e.target.checked ? 'true' : undefined })} />
+            <input
+              type="checkbox"
+              checked={get('overdue') === 'true'}
+              onChange={(e) => update({ overdue: e.target.checked ? 'true' : undefined, dueSoon: undefined })}
+            />
             En retard uniquement
+          </label>
+          <label className="check" title="Non terminées, à rendre aujourd’hui ou dans les 2 prochains jours">
+            <input
+              type="checkbox"
+              checked={get('dueSoon') === 'true'}
+              onChange={(e) => update({ dueSoon: e.target.checked ? 'true' : undefined, overdue: undefined })}
+            />
+            Échéance proche
           </label>
           <span style={{ flex: 1 }} />
           {dateRangeError ? (
@@ -227,6 +266,7 @@ export function TasksPage() {
               const next = new URLSearchParams();
               if (params.get('sort')) next.set('sort', params.get('sort')!);
               if (params.get('order')) next.set('order', params.get('order')!);
+              if (params.get('vue')) next.set('vue', params.get('vue')!);
               setParams(next, { replace: true });
             }}
           >
@@ -236,6 +276,42 @@ export function TasksPage() {
         </div>
       </section>
 
+      {user ? (
+        <SavedFilters
+          userId={user.id}
+          currentQuery={params.toString()}
+          allowedKeys={FILTER_KEYS}
+          onApply={(q) => {
+            const next = new URLSearchParams(q);
+            for (const k of ['sort', 'order', 'vue']) if (params.get(k)) next.set(k, params.get(k)!);
+            setSearch(next.get('q') ?? '');
+            setParams(next, { replace: true });
+          }}
+        />
+      ) : null}
+
+      {kanban ? (
+        <section aria-label="Tableau Kanban" aria-live="polite">
+          {dateRangeError ? null : tasks.isPending ? (
+            <div className="glass">
+              <Skeleton height={220} />
+            </div>
+          ) : tasks.isError ? (
+            <div className="glass">
+              <TaskList data={undefined} isPending={false} isError error={tasks.error} refetch={() => tasks.refetch()} empty={{ title: '' }} />
+            </div>
+          ) : (
+            <>
+              {tasks.data.total > KANBAN_LIMIT ? (
+                <p className="small muted" style={{ margin: '0 4px 10px' }}>
+                  Affichage des {KANBAN_LIMIT} premières tâches sur {tasks.data.total}. Affinez les filtres pour voir les autres, ou passez en vue Liste.
+                </p>
+              ) : null}
+              <KanbanBoard tasks={tasks.data.items} />
+            </>
+          )}
+        </section>
+      ) : (
       <section className="glass" aria-label="Résultats" aria-live="polite">
         {tasks.data && !dateRangeError ? (
           <div className="small muted" style={{ padding: '14px 16px 0' }}>
@@ -270,6 +346,7 @@ export function TasksPage() {
           }
         />
       </section>
+      )}
 
       {creating ? <TaskFormModal defaultProjectId={get('projectId') || undefined} onClose={() => setCreating(false)} /> : null}
     </>

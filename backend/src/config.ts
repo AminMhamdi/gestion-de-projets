@@ -25,6 +25,16 @@ const schema = z.object({
     }, 'APP_TIMEZONE doit être un fuseau IANA valide'),
   BCRYPT_COST: z.coerce.number().int().min(10).max(15).default(12),
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+  /** Tentatives de connexion échouées autorisées par adresse e-mail (15 min), toutes adresses IP confondues. */
+  LOGIN_RATE_LIMIT_PER_EMAIL: z.coerce.number().int().min(1).default(20),
+  /** Requêtes API autorisées par minute et par adresse IP. */
+  API_RATE_LIMIT: z.coerce.number().int().min(10).default(600),
+  /**
+   * Nombre de proxys de confiance devant l'API (0 = exposée directement).
+   * Ne l'activez que derrière un proxy (Nginx, Caddy…) : sinon un client pourrait
+   * falsifier X-Forwarded-For et contourner la limitation des tentatives.
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   /** Dossier de l'interface compilée à servir (production). Vide = API seule. */
   WEB_DIST_DIR: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

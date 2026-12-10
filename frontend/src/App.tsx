@@ -1,20 +1,11 @@
-import { lazy, Suspense } from 'react';
+// (Suspense est géré dans la mise en page)
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
-import { usePreferences } from './lib/preferences';
 import { useAuth } from './auth/AuthContext';
 import { homeFor, RequireAuth, RequireRole } from './auth/guards';
 import { AppLayout, Backdrop } from './components/Layout';
-import { LoadingRows } from './components/Feedback';
 import { NotFoundPage } from './pages/ErrorPages';
 import { LoginPage } from './pages/LoginPage';
-import { ProjectDetailPage } from './pages/ProjectDetailPage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { TasksPage } from './pages/TasksPage';
-import { UsersPage } from './pages/UsersPage';
-
-// Le tableau de bord (graphiques) est chargé à la demande pour alléger le premier affichage.
-const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+import { CalendarPage, DashboardPage, ProjectDetailPage, ProjectsPage, TasksPage, UsersPage } from './pages/lazy';
 
 function Home() {
   const { user } = useAuth();
@@ -22,9 +13,8 @@ function Home() {
 }
 
 export function App() {
-  const { motion } = usePreferences();
   return (
-    <MotionConfig reducedMotion={motion === 'reduce' ? 'always' : 'user'}>
+    <>
       <Backdrop />
       <Routes>
         <Route path="/connexion" element={<LoginPage />} />
@@ -32,14 +22,7 @@ export function App() {
           <Route element={<AppLayout />}>
             <Route index element={<Home />} />
             <Route element={<RequireRole roles={['ADMIN', 'CHEF_PROJET']} />}>
-              <Route
-                path="/tableau-de-bord"
-                element={
-                  <Suspense fallback={<LoadingRows />}>
-                    <DashboardPage />
-                  </Suspense>
-                }
-              />
+              <Route path="/tableau-de-bord" element={<DashboardPage />} />
               <Route path="/taches" element={<TasksPage />} />
             </Route>
             <Route element={<RequireRole roles={['EMPLOYE']} />}>
@@ -47,6 +30,7 @@ export function App() {
             </Route>
             <Route path="/projets" element={<ProjectsPage />} />
             <Route path="/projets/:id" element={<ProjectDetailPage />} />
+            <Route path="/calendrier" element={<CalendarPage />} />
             <Route element={<RequireRole roles={['ADMIN']} />}>
               <Route path="/utilisateurs" element={<UsersPage />} />
             </Route>
@@ -54,6 +38,6 @@ export function App() {
           </Route>
         </Route>
       </Routes>
-    </MotionConfig>
+    </>
   );
 }

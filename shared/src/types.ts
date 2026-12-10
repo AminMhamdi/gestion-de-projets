@@ -37,6 +37,8 @@ export interface TaskDTO {
   priorite: TaskPriority;
   dateLimite: string;
   enRetard: boolean;
+  /** Non terminée et date limite dans les prochains jours (voir DUE_SOON_DAYS). */
+  echeanceProche: boolean;
   assignee: { id: string; prenom: string; nom: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -58,6 +60,9 @@ export interface DashboardDTO {
   tachesEnCours: number;
   tachesTerminees: number;
   tachesEnRetard: number;
+  tachesEcheanceProche: number;
+  /** Charge de travail de chaque employé, dans le périmètre de l'utilisateur. */
+  chargeParEmploye: { id: string; prenom: string; nom: string; nonCommencees: number; enCours: number; terminees: number; enRetard: number }[];
   tachesParPriorite: Record<TaskPriority, number>;
   avancementParProjet: { id: string; nom: string; avancement: number; totalTaches: number; enRetard: number }[];
 }
@@ -67,6 +72,24 @@ export interface MyTasksSummaryDTO {
   enCours: number;
   terminees: number;
   enRetard: number;
+  echeanceProche: number;
+}
+
+export type TaskHistoryAction = 'CREATION' | 'MODIFICATION' | 'STATUT';
+
+/** Une modification d'un champ : valeur avant et après (lisibles). */
+export interface TaskHistoryChange {
+  champ: 'titre' | 'description' | 'priorite' | 'statut' | 'dateLimite' | 'assignee';
+  avant: string | null;
+  apres: string | null;
+}
+
+export interface TaskHistoryEntryDTO {
+  id: string;
+  action: TaskHistoryAction;
+  auteur: string;
+  changements: TaskHistoryChange[];
+  createdAt: string;
 }
 
 export interface UserDeletionCheckDTO {

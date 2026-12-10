@@ -5,3 +5,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
+
+# Fichiers locaux (synchronisation, sauvegardes de la base)
+.sync/
+backups/

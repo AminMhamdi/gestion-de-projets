@@ -182,13 +182,18 @@ export const taskListQuerySchema = z
     dateFrom: isoDateSchema('La date de début').optional(),
     dateTo: isoDateSchema('La date de fin').optional(),
     overdue: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    dueSoon: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
     sort: z.enum(TASK_SORT_FIELDS).default('dateLimite'),
     order: z.enum(['asc', 'desc']).default('asc'),
     page: z.coerce.number().int().min(1).max(10_000).default(1),
     pageSize: z.coerce.number().int().min(1).max(LIMITS.pageSize.max).default(20),
   })
   .refine((v) => !v.dateFrom || !v.dateTo || v.dateFrom <= v.dateTo, {
-    message: 'La date de début doit précéder la date de fin.',
+    message: 'La date de fin doit être postérieure ou égale à la date de début.',
     path: ['dateTo'],
+  })
+  .refine((v) => !(v.overdue === true && v.dueSoon === true), {
+    message: 'Une tâche ne peut pas être à la fois en retard et à échéance proche : choisissez un seul de ces deux filtres.',
+    path: ['dueSoon'],
   });
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;

@@ -7,11 +7,13 @@ import type {
   Paginated,
   ProjectDTO,
   TaskDTO,
+  TaskHistoryEntryDTO,
   TaskStatus,
   UserDeletionCheckDTO,
   UserDTO,
 } from '@gp/shared';
 import { api } from './client';
+import { useDebounced } from '../lib/useDebounced';
 
 export const qk = {
   me: ['me'] as const,
@@ -40,7 +42,9 @@ export const useProject = (id: string) =>
   });
 
 /* --------------------------------------------------------------- Tâches */
-export type TaskQuery = Partial<Record<'q' | 'projectId' | 'statut' | 'priorite' | 'assigneeId' | 'dateFrom' | 'dateTo' | 'overdue' | 'sort' | 'order', string>> & {
+export type TaskQuery = Partial<
+  Record<'q' | 'projectId' | 'statut' | 'priorite' | 'assigneeId' | 'dateFrom' | 'dateTo' | 'overdue' | 'dueSoon' | 'sort' | 'order', string>
+> & {
   page?: number;
   pageSize?: number;
 };
@@ -52,6 +56,23 @@ export const useTasks = (params: TaskQuery, enabled = true) =>
     placeholderData: keepPreviousData,
     enabled,
   });
+
+export const useTaskHistory = (id: string) =>
+  useQuery({
+    queryKey: ['task-history', id],
+    queryFn: ({ signal }) => api<{ history: TaskHistoryEntryDTO[] }>('GET', `/tasks/${id}/history`, { signal }).then((r) => r.history),
+  });
+
+/** Adresse de l'export CSV avec les filtres courants (le cookie de session suffit). */
+export function tasksExportUrl(params: TaskQuery): string {
+  const url = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (k === 'page' || k === 'pageSize') continue;
+    if (v !== undefined && v !== null && v !== '') url.set(k, String(v));
+  }
+  const qs = url.toString();
+  return `/api/tasks/export.csv${qs ? `?${qs}` : ''}`;
+}
 
 export const useMyTasksSummary = (enabled = true) =>
   useQuery({ queryKey: qk.myTasksSummary, queryFn: () => api<MyTasksSummaryDTO>('GET', '/tasks/summary/mine'), enabled });
@@ -84,7 +105,7 @@ function useInvalidateAll() {
   const qc = useQueryClient();
   return () =>
     Promise.all(
-      ['projects', 'project', 'tasks', 'tasks-summary', 'dashboard', 'users', 'employees'].map((k) =>
+      ['projects', 'project', 'tasks', 'tasks-summary', 'task-history', 'dashboard', 'users', 'employees', 'availability'].map((k) =>
         qc.invalidateQueries({ queryKey: [k] }),
       ),
     );
@@ -115,3 +136,31 @@ export const userApi = {
   update: ({ id, body }: { id: string; body: unknown }) => api<{ user: UserDTO }>('PATCH', `/users/${id}`, { body }).then((r) => r.user),
   remove: (id: string) => api<{ tachesDesaffectees: number }>('DELETE', `/users/${id}`),
 };
+
+/* -------------------------------------------------------- Disponibilité */
+/**
+ * Vérifie pendant la saisie qu'un nom n'est pas déjà pris (projet, titre de
+ * tâche, e-mail). Purement indicatif : le serveur revérifie à l'envoi.
+ * Retourne `taken` uniquement quand la réponse est sûre ; en cas d'erreur
+ * réseau on ne bloque rien (le serveur tranchera).
+ */
+export function useAvailability(
+  path: '/projects/name-available' | '/tasks/title-available' | '/users/email-available',
+  query: Record<string, string | undefined>,
+  enabled: boolean,
+): 'idle' | 'checking' | 'available' | 'taken' {
+  const debounced = useDebounced(query, 400);
+  const same = JSON.stringify(debounced) === JSON.stringify(query);
+  const q = useQuery({
+    queryKey: ['availability', path, debounced],
+    queryFn: ({ signal }) => api<{ available: boolean }>('GET', path, { query: debounced, signal }),
+    enabled: enabled && same,
+    staleTime: 0,
+    gcTime: 30_000,
+    retry: false,
+  });
+  if (!enabled) return 'idle';
+  if (!same || q.isFetching) return 'checking';
+  if (q.data) return q.data.available ? 'available' : 'taken';
+  return 'idle';
+}

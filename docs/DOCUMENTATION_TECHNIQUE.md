@@ -33,6 +33,8 @@ Script complet : [`database/schema.sql`](../database/schema.sql) (identique à `
 
 ### Tables
 
+> La table `task_history` (migration `002_task_history.sql`) garde l'historique des tâches : auteur (nom conservé même si le compte est supprimé), action (création, modification, statut), liste des changements avant / après. Elle est supprimée avec la tâche.
+
 | Table | Colonnes principales | Contraintes |
 | --- | --- | --- |
 | `users` | id, nom, prenom, email, password_hash, role (`ADMIN`/`CHEF_PROJET`/`EMPLOYE`), session_version, created_at, updated_at | e-mail unique (insensible à la casse), longueurs bornées |
@@ -92,18 +94,23 @@ Toutes les routes sont préfixées par `/api`. Le corps et les réponses sont en
 
 | Méthode | Route | Rôles | Description |
 | --- | --- | --- | --- |
-| POST | `/auth/login` | public | connexion (limitée à 10 essais échoués / 15 min) |
-| POST | `/auth/logout` | public | supprime le cookie |
+| POST | `/auth/login` | public | connexion (limitée à 10 essais échoués / 15 min par adresse IP et 20 par adresse e-mail) |
+| POST | `/auth/logout` | public | supprime le cookie et révoque toutes les sessions de l'utilisateur |
 | GET | `/auth/me` | connecté | utilisateur courant |
 | GET | `/users/employees` | Admin, Chef | liste des employés (pour l'assignation et le filtre « membre ») |
 | GET / POST | `/users` | Admin | lister (recherche, rôle, pagination) / créer |
 | GET / PATCH / DELETE | `/users/:id` | Admin | consulter / modifier / supprimer |
+| GET | `/users/email-available` | Admin | adresse déjà utilisée ? (`email`, `excludeId`) : vérification pendant la saisie |
 | GET | `/users/:id/deletion-check` | Admin | conséquences d'une suppression (tâches en cours, tâches à désassigner, projets dirigés) |
 | GET | `/projects` | tous (selon périmètre) | liste avec statut calculé, filtre par statut, recherche par nom |
+| GET | `/projects/name-available` | Chef | nom déjà pris ? (`nom`, `excludeId`), casse et espaces ignorés |
 | GET | `/projects/:id` | tous (selon périmètre) | détail |
 | POST / PATCH / DELETE | `/projects[/:id]` | Chef (ses projets) | créer / modifier / supprimer |
-| GET | `/tasks` | tous (selon périmètre) | liste filtrée : `q`, `projectId`, `statut`, `priorite`, `assigneeId` (ou `none`), `dateFrom`, `dateTo`, `overdue`, `sort`, `order`, `page`, `pageSize` |
+| GET | `/tasks` | tous (selon périmètre) | liste filtrée : `q`, `projectId`, `statut`, `priorite`, `assigneeId` (ou `none`), `dateFrom`, `dateTo`, `overdue`, `dueSoon`, `sort`, `order`, `page`, `pageSize` |
 | GET | `/tasks/summary/mine` | Employé | résumé « Mes tâches » |
+| GET | `/tasks/export.csv` | tous (selon périmètre) | mêmes filtres que la liste, fichier CSV (séparateur `;`, UTF-8 avec BOM, 5 000 lignes max., en-tête `X-Export-Truncated`) |
+| GET | `/tasks/title-available` | Chef (ses projets) | titre déjà pris dans ce projet ? (`projectId`, `titre`, `excludeId`) |
+| GET | `/tasks/:id/history` | tous (selon périmètre) | historique de la tâche (200 entrées max.) |
 | GET | `/tasks/:id` | tous (selon périmètre) | détail |
 | POST / PATCH / DELETE | `/tasks[/:id]` | Chef (tâches de ses projets) | créer / modifier / supprimer |
 | PATCH | `/tasks/:id/status` | Chef, Employé (ses tâches) | changer le statut |
@@ -121,6 +128,11 @@ Codes d'erreur : 400 (requête invalide), 401 (non connecté), 403 (rôle ou pé
 - **XSS** : React échappe toutes les valeurs affichées, aucun `dangerouslySetInnerHTML`, CSP stricte (`script-src 'self'`, le script du thème est un fichier externe).
 - **Contrôle d'accès** : rôle vérifié par route, périmètre vérifié dans chaque requête SQL. Une ressource hors périmètre renvoie 404 pour ne pas révéler son existence.
 - **Informations sensibles** : aucune donnée sensible dans le front ni dans les réponses (pas de hachage, pas de détails SQL, pas de pile d'appels). `.env` est exclu de Git. Les journaux masquent les cookies.
+- **Sessions** : la déconnexion incrémente `session_version` : un jeton copié avant la déconnexion devient inutilisable. Un changement de mot de passe ou de rôle a le même effet.
+- **Limites de débit** : 10 échecs de connexion / 15 min par IP, 20 par adresse e-mail (attaque répartie sur plusieurs IP), 600 requêtes / min par IP sur toute l'API (réponse 429 avec un message clair). `TRUST_PROXY` (0 par défaut) indique combien de proxys sont de confiance : sans proxy, l'en-tête `X-Forwarded-For` est ignoré et ne peut pas servir à contourner les limites.
+- **En-têtes** : Helmet avec CSP stricte, `frame-ancestors 'none'` et `X-Frame-Options: DENY` (anti-clickjacking), `form-action 'self'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` sur l'API.
+- **Entrées** : le caractère NUL est refusé (400) dans le corps, les paramètres et l'URL ; les erreurs PostgreSQL d'encodage ou de date sont traduites en 400 avec un message clair au lieu d'une erreur 500.
+- **Export CSV** : les cellules commençant par `=`, `+`, `-`, `@`, tabulation ou retour chariot sont préfixées d'une apostrophe, pour qu'un tableur ne les exécute pas comme formules.
 - **Concurrence** : transactions avec `SELECT … FOR UPDATE / FOR SHARE` pour la suppression de projet, la suppression d'utilisateur et le changement de statut. Les contraintes en base restent la garantie finale.
 
 ## 6. Décisions sur les points non précisés par le cahier des charges
@@ -140,16 +152,20 @@ Codes d'erreur : 400 (requête invalide), 401 (non connecté), 403 (rôle ou pé
 | A11 | Création des administrateurs | Par script (`db:create-admin`) ; l'interface gère les chefs et les employés ; un changement de rôle est refusé s'il casse des données |
 | A12 | Mot de passe oublié | Pas d'e-mail (hors périmètre) : l'administrateur réinitialise le mot de passe |
 | A13 | Image de fond | Aucun générateur d'images n'était disponible et les banques d'images étaient inaccessibles : fond en dégradé CSS, avec une photo optionnelle `frontend/public/background.jpg` |
+| A15 | Date limite trop lointaine | Refusée au-delà de 5 ans (faute de frappe sur l'année, par ex. 2062 au lieu de 2026) |
+| A16 | Échéance proche | Tâche non terminée dont la date limite tombe aujourd'hui ou dans les 2 jours suivants |
 | A14 | Interface | Version ordinateur uniquement (largeur ≥ 1200 px), à la demande du client |
 
 ## 7. Interface
 
 - Thème « verre dépoli » rose et mauve : fond en dégradé flouté, barre latérale translucide groupée (Principal, Pilotage, Administration), pastille blanche pour l'onglet actif, bouton principal noir, filtres en segments, barres de progression colorées, graphique en anneau multicolore.
-- Modes **Clair**, **Sombre** et **Auto** (suit le système), choix mémorisé.
-- Animations `framer-motion` (survol des cartes), icônes `lucide-react`, graphiques `recharts`.
+- Bouton **Réglages** (roue dentée, `components/Settings.tsx`) : apparence **Clair**, **Sombre** ou **Automatique** (suit le système), choix mémorisé, fondu des couleurs au changement.
+- Animations : transition entre les pages, pastille de navigation qui glisse vers l'onglet actif, cartes et lignes qui apparaissent en cascade, chiffres du tableau de bord qui défilent jusqu'à leur valeur, barres de progression qui se remplissent, anneau animé, fenêtres et notifications animées, fond qui dérive lentement. Toutes sont désactivées si le système demande de réduire les animations (`prefers-reduced-motion`). Outils : `framer-motion` et animations CSS ; icônes `lucide-react`, graphiques `recharts`.
+- Fonctionnalités de confort (compatibles avec le cahier des charges, sans nouvelle règle métier) : vue **Kanban** (glisser-déposer = changement de statut, mêmes droits que la liste), **Calendrier** des dates limites, **historique** de chaque tâche (table `task_history`, migration `002`), **échéances proches**, **charge par employé** sur le tableau de bord, recherche **Ctrl+K**, **export CSV** et impression / PDF du tableau de bord, **filtres enregistrés** (stockés dans le navigateur, par utilisateur).
+- Prévention des erreurs : nom de projet, titre de tâche et e-mail déjà pris signalés pendant la saisie (le bouton d'envoi reste désactivé, le serveur revérifie toujours) ; date limite bornée entre aujourd'hui et 5 ans ; avertissement quand une tâche garde une date limite dépassée ; confirmation pour rouvrir une tâche terminée ; confirmation avant de fermer un formulaire modifié sans l'enregistrer ; bouton « Enregistrer » désactivé tant que rien n'a changé.
 - Accessibilité : contrastes vérifiés (texte blanc sur fond assombri), focus visible, fenêtres modales avec piège de focus et fermeture par Échap, libellés sur tous les champs.
 - Fichiers : `frontend/src/styles/tokens.css` (couleurs et rayons) et `frontend/src/styles/app.css` (composants).
 
 ## 8. Variables d'environnement
 
-Voir [`backend/.env.example`](../backend/.env.example). Principales : `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN_HOURS`, `PORT`, `CORS_ORIGIN`, `APP_TIMEZONE`, `BCRYPT_COST`, `LOGIN_RATE_LIMIT`, `WEB_DIST_DIR`, `LOG_LEVEL`. Pour les tests, `TEST_DATABASE_URL` pointe vers la base `gestion_projets_test`.
+Voir [`backend/.env.example`](../backend/.env.example). Principales : `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN_HOURS`, `PORT`, `CORS_ORIGIN`, `APP_TIMEZONE`, `BCRYPT_COST`, `LOGIN_RATE_LIMIT`, `LOGIN_RATE_LIMIT_PER_EMAIL`, `API_RATE_LIMIT`, `TRUST_PROXY`, `WEB_DIST_DIR`, `LOG_LEVEL`. Pour les tests, `TEST_DATABASE_URL` pointe vers la base `gestion_projets_test`.

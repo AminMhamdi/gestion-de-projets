@@ -91,5 +91,9 @@ export function fromPg(err: unknown): AppError | null {
   if (e.code === '23514' || e.code === '23502' || e.code === '22001')
     return badRequest('Les données envoyées ne respectent pas les règles de saisie.');
   if (e.code === '22P02') return badRequest('Identifiant ou valeur invalide.');
+  if (e.code === '22021' || e.code === '22P05')
+    return badRequest('Le texte contient des caractères non autorisés. Retirez-les puis réessayez.');
+  if (e.code === '22007' || e.code === '22008')
+    return badRequest('Date invalide. Utilisez une date réelle au format JJ/MM/AAAA.');
   return null;
 }

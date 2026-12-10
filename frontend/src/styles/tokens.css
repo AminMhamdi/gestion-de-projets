@@ -92,15 +92,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg-base: #17101a;
-    --bg-blob-1: #4f2742;
-    --bg-blob-2: #1d1331;
-    --bg-blob-3: #5a3231;
-    --bg-blob-4: #0e0912;
-    --bg-veil: rgba(8, 4, 10, 0.5);
+    --bg-base: #2a1724;
+    --bg-blob-1: #6b3a4f;
+    --bg-blob-2: #2c1a33;
+    --bg-blob-3: #7a4a3c;
+    --bg-blob-4: #1d1222;
+    --bg-veil: rgba(15, 6, 14, 0.42);
     --glass-1: rgba(255, 255, 255, 0.1);
     --glass-2: rgba(255, 255, 255, 0.09);
-    --glass-3: rgba(34, 21, 33, 0.94);
+    --glass-3: rgba(52, 30, 44, 0.9);
     --glass-hover: rgba(255, 255, 255, 0.14);
     --glass-edge-top: rgba(255, 255, 255, 0.24);
     --glass-edge: rgba(255, 255, 255, 0.12);
@@ -110,15 +110,15 @@
 }
 
 :root[data-theme='dark'] {
-  --bg-base: #17101a;
-  --bg-blob-1: #4f2742;
-  --bg-blob-2: #1d1331;
-  --bg-blob-3: #5a3231;
-  --bg-blob-4: #0e0912;
-  --bg-veil: rgba(8, 4, 10, 0.5);
+  --bg-base: #2a1724;
+  --bg-blob-1: #6b3a4f;
+  --bg-blob-2: #2c1a33;
+  --bg-blob-3: #7a4a3c;
+  --bg-blob-4: #1d1222;
+  --bg-veil: rgba(15, 6, 14, 0.42);
   --glass-1: rgba(255, 255, 255, 0.1);
   --glass-2: rgba(255, 255, 255, 0.09);
-  --glass-3: rgba(34, 21, 33, 0.94);
+  --glass-3: rgba(52, 30, 44, 0.9);
   --glass-hover: rgba(255, 255, 255, 0.14);
   --glass-edge-top: rgba(255, 255, 255, 0.24);
   --glass-edge: rgba(255, 255, 255, 0.12);
@@ -130,7 +130,4 @@
   :root {
     --dur: 0ms;
   }
-}
-:root[data-motion='reduce'] {
-  --dur: 0ms;
 }

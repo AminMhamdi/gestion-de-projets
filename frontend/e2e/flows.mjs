@@ -59,12 +59,20 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByRole('button', { name: 'Créer le projet' }).click();
     await toast(page, 'créé');
   });
-  await step('Chef : nom de projet en double refusé avec message sur le champ', async () => {
+  await step('Chef : nom de projet en double signalé pendant la saisie, envoi bloqué', async () => {
     await page.getByRole('button', { name: 'Nouveau projet' }).first().click();
-    await page.getByLabel('Nom du projet').fill(projectName.toUpperCase());
-    await page.getByRole('button', { name: 'Créer le projet' }).click();
-    await page.getByText('Un projet porte déjà ce nom.').waitFor();
+    await page.getByLabel('Nom du projet').fill(`  ${projectName.toUpperCase()} `);
+    await page.getByText('Un projet s’appelle déjà', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Créer le projet' }).isDisabled(), true);
+  });
+  await step('Chef : fermer un formulaire modifié demande confirmation', async () => {
     await page.getByRole('button', { name: 'Annuler' }).click();
+    await page.getByText('Modifications non enregistrées.').waitFor();
+    await page.getByRole('button', { name: 'Continuer la saisie' }).click();
+    await page.getByLabel('Nom du projet').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
   });
   await step('Chef : statut initial Non commencé', async () => {
     await page.getByRole('link', { name: new RegExp(projectName) }).click();
@@ -77,6 +85,11 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByRole('button', { name: 'Créer la tâche' }).click();
     await page.getByText('La date limite ne peut pas être dans le passé', { exact: false }).waitFor();
   });
+  await step('Chef : date limite au-delà de 5 ans refusée côté interface', async () => {
+    await page.getByLabel('Date limite').fill('2099-01-01');
+    await page.getByRole('button', { name: 'Créer la tâche' }).click();
+    await page.getByText('Vérifiez l\'année', { exact: false }).waitFor();
+  });
   await step('Chef : création de tâche assignée', async () => {
     const d = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     await page.getByLabel('Date limite').fill(d);
@@ -86,6 +99,15 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await btn.click();
     await toast(page, 'créée');
     await page.getByRole('cell', { name: taskTitle, exact: true }).waitFor();
+  });
+  await step('Chef : titre de tâche en double signalé pendant la saisie', async () => {
+    await page.getByRole('button', { name: 'Nouvelle tâche' }).first().click();
+    await page.getByLabel('Titre').fill(taskTitle.toLowerCase());
+    await page.getByText('Ce projet contient déjà une tâche', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Créer la tâche' }).isDisabled(), true);
+    await page.getByRole('button', { name: 'Annuler' }).click();
+    await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
   });
   await step('Chef : suppression du projet désactivée tant qu’il a des tâches', async () => {
     assert.equal(await page.getByRole('button', { name: 'Supprimer', exact: true }).isDisabled(), true);
@@ -150,9 +172,10 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByLabel(/^Nom/).fill('Personne');
     await page.getByLabel('Adresse e-mail').fill(email.toUpperCase());
     await page.getByLabel('Mot de passe initial').fill('MotDePasse1');
-    await page.getByRole('button', { name: 'Créer le compte' }).click();
-    await page.getByText('Cette adresse e-mail est déjà utilisée.').waitFor();
+    await page.getByText('Cette adresse est déjà utilisée par un autre compte', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Créer le compte' }).isDisabled(), true);
     await page.getByRole('button', { name: 'Annuler' }).click();
+    await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
   });
   await step('Admin : suppression avec saisie de confirmation', async () => {
     await page.getByRole('button', { name: 'Supprimer Test Automatisé' }).click();

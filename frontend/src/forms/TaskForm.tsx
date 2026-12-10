@@ -2,13 +2,13 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { LIMITS, taskCreateSchema, TASK_PRIORITIES, TASK_STATUSES, type TaskDTO } from '@gp/shared';
+import { addYearsISO, LIMITS, MAX_DEADLINE_YEARS, taskCreateSchema, TASK_PRIORITIES, TASK_STATUSES, type TaskDTO } from '@gp/shared';
 import type { z } from 'zod';
-import { taskApi, useEmployees, useMutate, useProjects } from '../api/hooks';
+import { taskApi, useAvailability, useEmployees, useMutate, useProjects } from '../api/hooks';
 import { Alert, useToast } from '../components/Feedback';
-import { Modal } from '../components/Modal';
+import { ConfirmDialog, Modal, ModalCancelButton } from '../components/Modal';
 import { Button, SelectField, TextAreaField, TextField } from '../components/ui';
-import { fullName, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, todayLocal } from '../lib/format';
+import { formatDate, fullName, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, todayLocal } from '../lib/format';
 import { applyServerErrors } from './useServerErrors';
 
 type FormIn = z.input<typeof taskCreateSchema>;
@@ -34,10 +34,17 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
 
   // Une date déjà dépassée reste acceptée tant qu'elle n'est pas modifiée.
   const minDate = task && task.dateLimite < today ? task.dateLimite : today;
-  const schema = taskCreateSchema.refine((v) => v.dateLimite >= today || (task !== undefined && v.dateLimite === task.dateLimite), {
-    message: "La date limite ne peut pas être dans le passé. Choisissez aujourd'hui ou une date future.",
-    path: ['dateLimite'],
-  });
+  const maxDate = addYearsISO(today, MAX_DEADLINE_YEARS);
+  const schema = taskCreateSchema
+    .refine((v) => v.dateLimite >= today || (task !== undefined && v.dateLimite === task.dateLimite), {
+      message: "La date limite ne peut pas être dans le passé. Choisissez aujourd'hui ou une date future.",
+      path: ['dateLimite'],
+    })
+    .refine((v) => v.dateLimite <= maxDate || (task !== undefined && v.dateLimite === task.dateLimite), {
+      message: `Vérifiez l'année : la date limite doit être au plus tard le ${formatDate(maxDate)}.`,
+      path: ['dateLimite'],
+    });
+  const [pendingReopen, setPendingReopen] = useState<FormOut | null>(null);
 
   const {
     register,
@@ -59,7 +66,7 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
     },
   });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const save = async (values: FormOut) => {
     setFormError(null);
     try {
       if (task) {
@@ -74,18 +81,45 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
     } catch (err) {
       setFormError(applyServerErrors(err, setError, ['projectId', 'titre', 'description', 'priorite', 'statut', 'dateLimite', 'assigneeId']));
     }
+  };
+  const onSubmit = handleSubmit(async (values) => {
+    // Rouvrir une tâche terminée est permis mais doit être volontaire.
+    if (task?.statut === 'TERMINEE' && values.statut !== 'TERMINEE') {
+      setPendingReopen(values);
+      return;
+    }
+    await save(values);
   });
 
   const titre = watch('titre') ?? '';
   const description = watch('description') ?? '';
+  const dateLimite = watch('dateLimite') ?? '';
+  const statut = watch('statut');
+  const selectedProject = task?.projectId ?? projectId ?? watch('projectId') ?? '';
   const ownProjects = projects.data ?? [];
   const noProject = !task && !projectId && projects.isSuccess && ownProjects.length === 0;
+  const cleanTitre = titre.trim().replace(/\s+/g, ' ');
+  const titleChanged = !task || cleanTitre.toLowerCase() !== task.titre.toLowerCase();
+  const availability = useAvailability(
+    '/tasks/title-available',
+    { projectId: selectedProject, titre: cleanTitre, excludeId: task?.id },
+    !!selectedProject && titleChanged && cleanTitre.length >= LIMITS.taskTitle.min && cleanTitre.length <= LIMITS.taskTitle.max,
+  );
+  const titleTaken = availability === 'taken';
+  const keepsPastDeadline = !!task && task.dateLimite < today && dateLimite === task.dateLimite && statut !== 'TERMINEE';
 
   return (
-    <Modal title={task ? 'Modifier la tâche' : 'Nouvelle tâche'} onClose={onClose} busy={isSubmitting} wide>
+    <>
+    <Modal title={task ? 'Modifier la tâche' : 'Nouvelle tâche'} onClose={onClose} busy={isSubmitting || !!pendingReopen} dirty={isDirty} wide>
       <form className="stack" onSubmit={onSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
         {noProject ? <Alert tone="warning">Créez d’abord un projet : chaque tâche appartient obligatoirement à un projet.</Alert> : null}
+        {keepsPastDeadline ? (
+          <Alert tone="warning">
+            La date limite actuelle ({formatDate(task!.dateLimite)}) est dépassée : la tâche reste « en retard ». Vous pouvez enregistrer d’autres
+            modifications sans la changer ; pour la remettre dans les temps, choisissez une nouvelle date à partir d’aujourd’hui.
+          </Alert>
+        ) : null}
         <div className="form-grid">
           <div className="span-2">
             {task || projectId ? (
@@ -110,13 +144,31 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
             <TextField
               label="Titre"
               required
-              hint="Entre 3 et 150 caractères, unique dans le projet."
+              hint={
+                availability === 'checking'
+                  ? 'Vérification du titre…'
+                  : availability === 'available'
+                    ? 'Titre disponible dans ce projet.'
+                    : 'Entre 3 et 150 caractères, unique dans le projet.'
+              }
               counter={{ value: titre.trim().length, max: LIMITS.taskTitle.max }}
-              error={errors.titre?.message}
+              error={
+                errors.titre?.message ??
+                (titleTaken ? `Ce projet contient déjà une tâche « ${cleanTitre} ». Donnez un titre plus précis (étape, livrable, version…).` : undefined)
+              }
               {...register('titre')}
             />
           </div>
-          <TextField label="Date limite" type="date" required min={minDate} error={errors.dateLimite?.message} {...register('dateLimite')} />
+          <TextField
+            label="Date limite"
+            type="date"
+            required
+            min={minDate}
+            max={task && task.dateLimite > maxDate ? task.dateLimite : maxDate}
+            hint={`Entre aujourd’hui et le ${formatDate(maxDate)}.`}
+            error={errors.dateLimite?.message}
+            {...register('dateLimite')}
+          />
           <SelectField label="Priorité" required error={errors.priorite?.message} {...register('priorite')}>
             {TASK_PRIORITIES.map((p) => (
               <option key={p} value={p}>
@@ -150,14 +202,38 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
           </div>
         </div>
         <div className="form-actions">
-          <Button onClick={onClose} disabled={isSubmitting}>
-            Annuler
-          </Button>
-          <Button type="submit" variant="primary" loading={isSubmitting} disabled={noProject || (task ? !isDirty : false)}>
+          <ModalCancelButton disabled={isSubmitting} />
+          <Button
+            type="submit"
+            variant="primary"
+            loading={isSubmitting}
+            disabled={noProject || titleTaken || (task ? !isDirty : false)}
+            title={
+              titleTaken
+                ? 'Ce titre existe déjà dans le projet : modifiez-le pour continuer.'
+                : task && !isDirty
+                  ? 'Aucune modification à enregistrer.'
+                  : undefined
+            }
+          >
             {task ? 'Enregistrer' : 'Créer la tâche'}
           </Button>
         </div>
       </form>
     </Modal>
+    {pendingReopen ? (
+      <ConfirmDialog
+        title="Rouvrir cette tâche ?"
+        message={`« ${task!.titre} » est terminée. En la passant à « ${TASK_STATUS_LABELS[pendingReopen.statut]} », elle redevient active et compte de nouveau dans l’avancement du projet.`}
+        confirmLabel="Rouvrir et enregistrer"
+        onConfirm={async () => {
+          const values = pendingReopen;
+          setPendingReopen(null);
+          await save(values);
+        }}
+        onClose={() => setPendingReopen(null)}
+      />
+    ) : null}
+    </>
   );
 }

@@ -3,9 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LIMITS, projectCreateSchema, type ProjectDTO } from '@gp/shared';
 import type { z } from 'zod';
-import { projectApi, useMutate } from '../api/hooks';
+import { projectApi, useAvailability, useMutate } from '../api/hooks';
 import { Alert, useToast } from '../components/Feedback';
-import { Modal } from '../components/Modal';
+import { Modal, ModalCancelButton } from '../components/Modal';
 import { Button, TextAreaField, TextField } from '../components/ui';
 import { applyServerErrors } from './useServerErrors';
 
@@ -43,17 +43,31 @@ export function ProjectFormModal({ project, onClose, onSaved }: { project?: Proj
 
   const nom = watch('nom') ?? '';
   const description = watch('description') ?? '';
+  const cleanNom = nom.trim().replace(/\s+/g, ' ');
+  const nameChanged = !project || cleanNom.toLowerCase() !== project.nom.toLowerCase();
+  const availability = useAvailability(
+    '/projects/name-available',
+    { nom: cleanNom, excludeId: project?.id },
+    nameChanged && cleanNom.length >= LIMITS.projectName.min && cleanNom.length <= LIMITS.projectName.max,
+  );
+  const nameTaken = availability === 'taken';
   return (
-    <Modal title={project ? 'Modifier le projet' : 'Nouveau projet'} description={project ? undefined : 'Vous serez le chef de ce projet.'} onClose={onClose} busy={isSubmitting}>
+    <Modal
+      title={project ? 'Modifier le projet' : 'Nouveau projet'}
+      description={project ? undefined : 'Vous serez le chef de ce projet.'}
+      onClose={onClose}
+      busy={isSubmitting}
+      dirty={isDirty}
+    >
       <form className="stack" onSubmit={onSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
         <TextField
           label="Nom du projet"
           required
           maxLength={LIMITS.projectName.max + 20}
-          hint="Unique, entre 3 et 100 caractères."
+          hint={availability === 'checking' ? 'Vérification du nom…' : availability === 'available' ? 'Nom disponible.' : 'Unique, entre 3 et 100 caractères.'}
           counter={{ value: nom.trim().length, max: LIMITS.projectName.max }}
-          error={errors.nom?.message}
+          error={errors.nom?.message ?? (nameTaken ? `Un projet s’appelle déjà « ${cleanNom} » (majuscules et espaces ne comptent pas). Choisissez un autre nom, par exemple en précisant l’année ou le client.` : undefined)}
           {...register('nom')}
         />
         <TextAreaField
@@ -64,10 +78,14 @@ export function ProjectFormModal({ project, onClose, onSaved }: { project?: Proj
           {...register('description')}
         />
         <div className="form-actions">
-          <Button onClick={onClose} disabled={isSubmitting}>
-            Annuler
-          </Button>
-          <Button type="submit" variant="primary" loading={isSubmitting} disabled={project ? !isDirty : false}>
+          <ModalCancelButton disabled={isSubmitting} />
+          <Button
+            type="submit"
+            variant="primary"
+            loading={isSubmitting}
+            disabled={nameTaken || (project ? !isDirty : false)}
+            title={nameTaken ? 'Ce nom est déjà utilisé : modifiez-le pour continuer.' : project && !isDirty ? 'Aucune modification à enregistrer.' : undefined}
+          >
             {project ? 'Enregistrer' : 'Créer le projet'}
           </Button>
         </div>

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { LazyMotion } from 'framer-motion';
 import { ApiError } from './api/client';
 import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
@@ -25,7 +26,10 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>
-            <App />
+            {/* Les animations se chargent à part : l'interface s'affiche sans les attendre. */}
+            <LazyMotion features={() => import('./lib/motionFeatures').then((r) => r.default)} strict>
+              <App />
+            </LazyMotion>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>

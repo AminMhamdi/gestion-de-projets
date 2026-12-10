@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type RequestHandler } from 'express';
 import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import { pinoHttp } from 'pino-http';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { projectsRouter } from './modules/projects/projects.routes.js';
 import { tasksRouter } from './modules/tasks/tasks.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { rejectControlChars } from './middleware/controlChars.js';
 
 /** Les requêtes d'écriture doivent être en JSON (bloque les formulaires inter-sites). */
 const requireJson: RequestHandler = (req, _res, next) => {
@@ -33,15 +35,31 @@ const noStoreHtml = (res: ServerResponse, file: string) => {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.TRUST_PROXY);
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           'img-src': ["'self'", 'data:'],
           'style-src': ["'self'", "'unsafe-inline'"],
+          'frame-ancestors': ["'none'"],
+          'form-action': ["'self'"],
         },
       },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'no-referrer' },
+    }),
+  );
+  // Limite générale par adresse IP : protège l'API contre les rafales automatisées.
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60 * 1000,
+      limit: config.API_RATE_LIMIT,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      handler: (_req, _res, next) =>
+        next(new AppError(429, 'TOO_MANY_REQUESTS', 'Trop de requêtes en peu de temps. Patientez une minute puis réessayez.')),
     }),
   );
   app.use(cors({ origin: config.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: true }));
@@ -49,6 +67,7 @@ export function createApp() {
   app.use(requireJson);
   app.use(express.json({ limit: '50kb' }));
   app.use(cookieParser());
+  app.use('/api', rejectControlChars);
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();

@@ -143,7 +143,7 @@ describe('statut par l’employé (RG-08)', () => {
     await insertTask(project, { assigneeId: emp.user.id, statut: 'TERMINEE' });
     await insertTask(project, { statut: 'EN_COURS' });
     const res = await emp.agent.get('/api/tasks/summary/mine');
-    expect(res.body).toEqual({ nonCommencees: 0, enCours: 1, terminees: 1, enRetard: 1 });
+    expect(res.body).toEqual({ nonCommencees: 0, enCours: 1, terminees: 1, enRetard: 1, echeanceProche: 0 });
   });
 });
 

@@ -43,6 +43,35 @@ export function isTaskOverdue(dateLimite: string, statut: TaskStatus, today: str
   return statut !== 'TERMINEE' && dateLimite < today;
 }
 
+/** Nombre de jours (aujourd'hui inclus) pendant lesquels une échéance est dite « proche ». */
+export const DUE_SOON_DAYS = 3;
+
+/** Horizon maximal d'une date limite, pour éviter les fautes de frappe (ex. 2206 au lieu de 2026). */
+export const MAX_DEADLINE_YEARS = 5;
+
+/** Ajoute n jours à une date ISO (AAAA-MM-JJ), sans effet de fuseau horaire. */
+export function addDaysISO(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d + n));
+  return date.toISOString().slice(0, 10);
+}
+
+/** Ajoute n années à une date ISO (le 29 février devient le 28 si besoin). */
+export function addYearsISO(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const target = new Date(Date.UTC(y + n, m - 1, d));
+  if (target.getUTCMonth() !== m - 1) target.setUTCDate(0);
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * Échéance proche : tâche non terminée dont la date limite tombe entre aujourd'hui
+ * et aujourd'hui + (DUE_SOON_DAYS - 1) jours. Une tâche en retard n'est pas « proche ».
+ */
+export function isTaskDueSoon(dateLimite: string, statut: TaskStatus, today: string, days: number = DUE_SOON_DAYS): boolean {
+  return statut !== 'TERMINEE' && dateLimite >= today && dateLimite <= addDaysISO(today, days - 1);
+}
+
 /** Date du jour (AAAA-MM-JJ) dans un fuseau horaire donné. */
 export function todayISO(timeZone: string, now: Date = new Date()): string {
   // en-CA produit nativement le format AAAA-MM-JJ
@@ -53,6 +82,7 @@ export function todayISO(timeZone: string, now: Date = new Date()): string {
 export function isValidISODate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  if (y < 1900 || y > 2999) return false;
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }

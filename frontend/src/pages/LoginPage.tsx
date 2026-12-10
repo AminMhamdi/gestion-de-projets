@@ -9,7 +9,7 @@ import { useAuth } from '../auth/AuthContext';
 import { homeFor } from '../auth/guards';
 import { Alert } from '../components/Feedback';
 import { Logo } from '../components/Layout';
-import { SettingsMenu } from '../components/SettingsMenu';
+import { SettingsMenu } from '../components/Settings';
 import { Button, FieldShell, TextField } from '../components/ui';
 
 export function LoginPage() {

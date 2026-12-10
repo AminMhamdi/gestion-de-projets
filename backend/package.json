@@ -10,6 +10,7 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:create-admin": "tsx src/scripts/create-admin.ts",
     "db:seed-demo": "tsx src/scripts/seed-demo.ts",
+    "db:seed-test": "tsx src/scripts/seed-test.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:migrate:prod": "node dist/scripts/migrate.js"

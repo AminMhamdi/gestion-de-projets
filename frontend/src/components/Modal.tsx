@@ -1,5 +1,5 @@
 /** Fenêtre modale accessible (focus piégé, Échap, retour du focus) et confirmation. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
 import { Button } from './ui';
@@ -12,22 +12,53 @@ interface ModalProps {
   wide?: boolean;
   /** Empêche la fermeture pendant un envoi. */
   busy?: boolean;
+  /** Formulaire modifié : demander confirmation avant de fermer sans enregistrer. */
+  dirty?: boolean;
 }
 
-export function Modal({ title, description, onClose, children, wide, busy }: ModalProps) {
+/** Fermeture « protégée » : utilisée par le bouton Annuler des formulaires. */
+const ModalCloseContext = createContext<() => void>(() => undefined);
+export const useModalClose = () => useContext(ModalCloseContext);
+
+/** Bouton Annuler qui passe par la protection « modifications non enregistrées ». */
+export function ModalCancelButton({ disabled, children = 'Annuler' }: { disabled?: boolean; children?: ReactNode }) {
+  const requestClose = useModalClose();
+  return (
+    <Button onClick={requestClose} disabled={disabled}>
+      {children}
+    </Button>
+  );
+}
+
+export function Modal({ title, description, onClose: rawClose, children, wide, busy, dirty }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useRef(`modal-${Math.random().toString(36).slice(2)}`).current;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const onClose = useCallback(() => {
+    if (busy) return;
+    if (dirty) setConfirmDiscard(true);
+    else rawClose();
+  }, [busy, dirty, rawClose]);
+
+  // Références stables : l'effet ne s'exécute qu'à l'ouverture, sans voler le focus pendant la saisie.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const guardRef = useRef(confirmDiscard);
+  guardRef.current = confirmDiscard;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
     const focusables = () =>
       Array.from(node?.querySelectorAll<HTMLElement>('input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])') ?? []).filter(
-        (el) => !el.hasAttribute('disabled'),
+        (el) => !el.hasAttribute('disabled') && !el.closest('[hidden]'),
       );
     (focusables().find((el) => el.matches('input:not([readonly]), select, textarea')) ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape') {
+        if (guardRef.current) setConfirmDiscard(false);
+        else closeRef.current();
+      }
       if (e.key === 'Tab') {
         const els = focusables();
         if (els.length === 0) return;
@@ -50,10 +81,10 @@ export function Modal({ title, description, onClose, children, wide, busy }: Mod
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, [onClose, busy]);
+  }, []);
 
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal__head">
           <div>
@@ -66,7 +97,28 @@ export function Modal({ title, description, onClose, children, wide, busy }: Mod
             <X size={18} />
           </Button>
         </div>
-        {children}
+        <ModalCloseContext.Provider value={onClose}>
+          {confirmDiscard ? (
+            <div className="discard-guard" role="alertdialog" aria-label="Modifications non enregistrées">
+              <div className="alert tone-warning">
+                <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} aria-hidden />
+                <div>
+                  <strong>Modifications non enregistrées.</strong> Si vous fermez maintenant, vos saisies seront perdues. Continuez la saisie
+                  puis cliquez sur le bouton d’enregistrement, ou abandonnez les modifications.
+                </div>
+              </div>
+              <div className="form-actions">
+                <Button variant="danger" onClick={rawClose}>
+                  Abandonner les modifications
+                </Button>
+                <Button variant="primary" onClick={() => setConfirmDiscard(false)} autoFocus>
+                  Continuer la saisie
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          <div hidden={confirmDiscard}>{children}</div>
+        </ModalCloseContext.Provider>
       </div>
     </div>,
     document.body,

@@ -84,6 +84,7 @@ Relancer la commande avec la même adresse réinitialise le mot de passe de cet 
 | `npm run dev:frontend` | lance uniquement l'interface |
 | `npm run db:up` | démarre uniquement PostgreSQL (Docker) |
 | `npm run db:migrate` | applique les migrations |
+| `npm run db:seed-test` | charge un jeu d'essai complet (23 comptes aux noms arabes fictifs, 8 projets, 48 tâches) dans une base vide ; ajoutez `-- --reset` pour **effacer** les données existantes avant. Mot de passe : `Essai2026!` |
 
 ## Lancer en production
 
@@ -98,7 +99,7 @@ npm run db:migrate:prod -w @gp/backend
 npm start
 ```
 
-L'API sert alors l'interface sur le même port (http://localhost:4000). En production, le cookie de session est marqué `Secure` : l'application doit être servie en HTTPS (derrière un proxy comme Nginx ou Caddy), ou ouverte sur `localhost`.
+L'API sert alors l'interface sur le même port (http://localhost:4000). En production, le cookie de session est marqué `Secure` : l'application doit être servie en HTTPS (derrière un proxy comme Nginx ou Caddy), ou ouverte sur `localhost`. Derrière un proxy, réglez `TRUST_PROXY=1` (nombre de proxys de confiance) pour que les limites de tentatives s'appliquent à la vraie adresse IP des visiteurs.
 
 ## Tests
 

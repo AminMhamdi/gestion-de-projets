@@ -1,71 +1,53 @@
-/**
- * Animations douces (framer-motion). Elles sont coupées si l'utilisateur réduit les
- * animations dans son système ou dans les Paramètres de l'application (MotionConfig).
- */
-import { animate, motion, useReducedMotionConfig, type HTMLMotionProps } from 'framer-motion';
-import { forwardRef, useEffect, useRef, useState } from 'react';
-
-const EASE = [0.2, 0.8, 0.2, 1] as const;
+/** Animations douces (framer-motion), désactivées si l'utilisateur réduit les animations. */
+import { animate, m, useReducedMotion, type HTMLMotionProps } from 'framer-motion';
+import { forwardRef, useEffect, useRef } from 'react';
 
 export const HoverCard = forwardRef<HTMLDivElement, HTMLMotionProps<'div'>>(function HoverCard(props, ref) {
-  const reduce = useReducedMotionConfig();
-  return (
-    <motion.div
-      ref={ref}
-      whileHover={reduce ? undefined : { y: -5, scale: 1.01 }}
-      whileTap={reduce ? undefined : { scale: 0.985 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-      {...props}
-    />
-  );
+  const reduce = useReducedMotion();
+  return <m.div ref={ref} whileHover={reduce ? undefined : { y: -5 }} transition={{ type: 'spring', stiffness: 380, damping: 28 }} {...props} />;
 });
 
 export function FadeIn({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
-  const reduce = useReducedMotionConfig();
+  const reduce = useReducedMotion();
   return (
-    <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, delay, ease: EASE }}>
+    // Pas d'opacité sur un conteneur de panneaux en verre : elle désactiverait leur flou pendant l'animation.
+    <m.div initial={reduce ? false : { y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.35, delay, ease: [0.2, 0.8, 0.2, 1] }}>
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
-/** Entrée de page : léger glissement vers le haut et fondu, rejoué à chaque changement d'adresse. */
-export function PageTransition({ children }: { children: React.ReactNode }) {
-  const reduce = useReducedMotionConfig();
-  return (
-    <motion.div
-      initial={reduce ? false : { opacity: 0, y: 16, filter: 'blur(6px)' }}
-      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-      transition={{ duration: 0.42, ease: EASE }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/** Nombre qui « compte » jusqu'à sa valeur (indicateurs du tableau de bord). */
-export function AnimatedNumber({ value, suffix = '' }: { value: number; suffix?: string }) {
-  const reduce = useReducedMotionConfig();
-  const [shown, setShown] = useState(reduce ? value : 0);
-  const from = useRef(reduce ? value : 0);
+/** Nombre qui défile jusqu'à sa valeur (la valeur exacte est toujours annoncée aux lecteurs d'écran). */
+// Le texte est mis à jour directement dans le DOM : aucun rendu React à chaque image.
+export function CountUp({ value, duration = 0.9 }: { value: number; duration?: number }) {
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLSpanElement>(null);
+  const from = useRef(0);
   useEffect(() => {
-    if (reduce) {
-      setShown(value);
+    const node = ref.current;
+    if (!node) return;
+    if (reduce || from.current === value) {
+      node.textContent = String(value);
       from.current = value;
       return;
     }
     const controls = animate(from.current, value, {
-      duration: 0.9,
-      ease: EASE,
-      onUpdate: (v) => setShown(Math.round(v)),
+      duration,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (v) => {
+        node.textContent = String(Math.round(v));
+      },
+      onComplete: () => {
+        node.textContent = String(value);
+      },
     });
     from.current = value;
     return () => controls.stop();
-  }, [value, reduce]);
+  }, [value, duration, reduce]);
   return (
-    <>
-      {shown}
-      {suffix}
-    </>
+    <span className="tabular" ref={ref}>
+      {reduce ? value : 0}
+    </span>
   );
 }
+

@@ -20,14 +20,20 @@ Ce guide explique comment utiliser la plateforme selon votre rôle : **Administr
 ## 2. Repères dans l'interface
 
 - **Barre latérale** à gauche : les pages auxquelles votre rôle donne accès, regroupées en *Principal*, *Pilotage* et *Administration*. Un compteur rouge indique le nombre de tâches en retard.
-- **Thème** : en bas de la barre latérale, choisissez **Clair**, **Sombre** ou **Auto** (suit le réglage de votre ordinateur). Le choix est mémorisé.
+- **Réglages** : cliquez sur la roue dentée, à côté de votre nom en bas de la barre latérale (ou en haut à droite de l'écran de connexion). Choisissez l'apparence **Clair**, **Sombre** ou **Automatique** (suit le réglage de votre ordinateur). Le choix est mémorisé. La touche Échap ferme le panneau.
 - **Statuts des tâches** : Non commencée, En cours, Terminée.
 - **Statuts des projets** : calculés automatiquement à partir des tâches :
   - *Non commencé* : aucune tâche, ou toutes les tâches non commencées ;
   - *Terminé* : toutes les tâches terminées ;
   - *En cours* : tous les autres cas.
 - **En retard** : une tâche non terminée dont la date limite est dépassée.
+- **Échéance proche** : une tâche non terminée dont la date limite est aujourd'hui ou dans les 2 jours.
+- **Recherche rapide** : touche **Ctrl+K** (ou le champ « Rechercher » en haut de la barre latérale) pour ouvrir une page, un projet ou une tâche au clavier.
+- **Calendrier** : les tâches placées à leur date limite, mois par mois, filtrables par projet.
+- **Tâches** : boutons **Liste** / **Kanban** (en Kanban, glissez une carte dans une autre colonne pour changer son statut), bouton **Exporter** (fichier CSV des tâches filtrées, ouvrable dans Excel), **Enregistrer ce filtre** pour retrouver une combinaison de filtres en un clic.
+- **Historique** : l'icône horloge d'une tâche montre qui a changé quoi et quand.
 - Les actions irréversibles (suppression) demandent toujours une confirmation.
+- Les formulaires vous préviennent **pendant la saisie** : nom de projet, titre de tâche ou e-mail déjà pris, date limite hors des bornes (aujourd'hui à 5 ans). Le bouton d'envoi reste désactivé tant que le problème n'est pas corrigé. Si vous fermez un formulaire modifié, une confirmation vous évite de perdre votre saisie.
 
 ## 3. Administrateur
 
@@ -105,9 +111,13 @@ La page **Projets** liste les projets auxquels vous participez, avec leur statut
 
 | Message | Signification |
 | --- | --- |
-| « Un projet porte déjà ce nom. » | Choisissez un autre nom de projet. |
+| « Un projet s'appelle déjà … » / « Un projet porte déjà ce nom. » | Choisissez un autre nom de projet (majuscules et espaces ne comptent pas). |
+| « Vérifiez l'année : la date limite doit être au plus tard le … » | La date est à plus de 5 ans : probablement une faute de frappe sur l'année. |
+| « Une tâche ne peut pas être à la fois en retard et à échéance proche » | Ne cochez qu'un de ces deux filtres. |
+| « Trop de tentatives sur ce compte » | Attendez 15 minutes ou demandez à l'administrateur de réinitialiser le mot de passe. |
+| « Modifications non enregistrées » | Continuez la saisie puis enregistrez, ou abandonnez les modifications. |
 | « Ce projet contient N tâches… » | Supprimez les tâches avant le projet. |
-| « Une tâche porte déjà ce titre dans ce projet. » | Choisissez un autre titre. |
+| « Ce projet contient déjà une tâche … » | Choisissez un titre plus précis (étape, livrable, version). |
 | Suppression d'un employé impossible | Il a au moins une tâche « En cours ». Changez d'abord le statut de ces tâches. |
 | « Projet introuvable ou inaccessible. » | Le projet a été supprimé, ou il ne fait pas partie de vos projets. |
 | « Veuillez vous connecter pour continuer. » | Votre session a expiré : reconnectez-vous. |

@@ -1,33 +1,28 @@
-/** Coque de l'application : fond photo, barre latérale en verre, barre d'onglets mobile. */
-import { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { CheckSquare, FolderKanban, LayoutDashboard, ListChecks, LogOut, Users } from 'lucide-react';
+/** Coque de l'application : fond animé, barre latérale en verre, transitions entre les pages. */
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { m } from 'framer-motion';
+import { LogOut, Search } from 'lucide-react';
 import { useDashboard, useMyTasksSummary } from '../api/hooks';
 import type { Role } from '@gp/shared';
 import { useAuth } from '../auth/AuthContext';
 import { fullName, initials, ROLE_LABELS } from '../lib/format';
-import { PageTransition } from './Motion';
-import { SettingsMenu } from './SettingsMenu';
 import { Button } from './ui';
+import { SettingsMenu } from './Settings';
+import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette';
+import { NAV } from './navigation';
+import { LoadingRows } from './Feedback';
+import { TopProgress } from './TopProgress';
+import { prefetchAllPages, prefetchPage } from '../pages/lazy';
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: typeof LayoutDashboard;
-  roles: Role[];
-  section: 'Principal' | 'Pilotage' | 'Administration';
-  /** Affiche le nombre de tâches en retard (donnée réelle). */
-  overdueBadge?: boolean;
+/** Affiché pendant le tout premier chargement d'une page (quelques millisecondes en général). */
+function PageFallback() {
+  return (
+    <div className="glass page-fallback">
+      <LoadingRows rows={4} />
+    </div>
+  );
 }
-
-const NAV: NavItem[] = [
-  { to: '/tableau-de-bord', label: 'Tableau de bord', icon: LayoutDashboard, roles: ['ADMIN', 'CHEF_PROJET'], section: 'Principal' },
-  { to: '/mes-taches', label: 'Mes tâches', icon: CheckSquare, roles: ['EMPLOYE'], section: 'Principal', overdueBadge: true },
-  { to: '/projets', label: 'Projets', icon: FolderKanban, roles: ['ADMIN', 'CHEF_PROJET', 'EMPLOYE'], section: 'Pilotage' },
-  { to: '/taches', label: 'Tâches', icon: ListChecks, roles: ['ADMIN', 'CHEF_PROJET'], section: 'Pilotage', overdueBadge: true },
-  { to: '/utilisateurs', label: 'Utilisateurs', icon: Users, roles: ['ADMIN'], section: 'Administration' },
-];
 
 /** Nombre de tâches en retard dans le périmètre de l'utilisateur. */
 function useOverdueCount(role: Role): number {
@@ -75,8 +70,14 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
   const location = useLocation();
-  const outlet = useOutlet();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  useCommandPaletteShortcut(openPalette);
   const overdue = useOverdueCount(user?.role ?? 'EMPLOYE');
+  const role = user?.role;
+  useEffect(() => {
+    if (role) prefetchAllPages(NAV.filter((n) => n.roles.includes(role)).map((n) => n.to));
+  }, [role]);
   if (!user) return null;
   const items = NAV.filter((n) => n.roles.includes(user.role));
   const sections = [...new Set(items.map((i) => i.section))];
@@ -91,6 +92,7 @@ export function AppLayout() {
 
   return (
     <>
+      <TopProgress />
       <a className="skip-link" href="#contenu">
         Aller au contenu
       </a>
@@ -103,25 +105,35 @@ export function AppLayout() {
               <div className="brand__sub">Espace de travail</div>
             </div>
           </div>
+          <button type="button" className="search-trigger" onClick={openPalette} aria-label="Recherche rapide (Ctrl+K)">
+            <Search size={15} aria-hidden />
+            <span>Rechercher…</span>
+            <kbd className="kbd">Ctrl K</kbd>
+          </button>
           {sections.map((section) => (
             <nav key={section} className="nav" aria-label={section}>
               <div className="nav-section">{section}</div>
               {items
                 .filter((i) => i.section === section)
                 .map(({ to, label, icon: Icon, overdueBadge }) => (
-                  <NavLink key={to} to={to} className="nav__link">
+                  <NavLink key={to} to={to} className="nav__link" onMouseEnter={() => prefetchPage(to)} onFocus={() => prefetchPage(to)}>
                     {({ isActive }) => (
                       <>
-                        {isActive ? (
-                          <motion.span layoutId="nav-active" className="nav__pill" transition={{ type: 'spring', stiffness: 500, damping: 38 }} aria-hidden />
-                        ) : null}
-                        <Icon size={17} aria-hidden className="nav__icon" />
+                        {isActive ? <m.span layoutId="nav-pill" className="nav__pill" transition={{ type: 'spring', stiffness: 480, damping: 38 }} /> : null}
+                        <Icon size={17} aria-hidden />
                         <span>{label}</span>
                         {overdueBadge && overdue > 0 ? (
-                          <span className="nav__count" title={`${overdue} tâche(s) en retard`}>
+                          <m.span
+                            key={overdue}
+                            className="nav__count"
+                            title={`${overdue} tâche(s) en retard`}
+                            initial={{ scale: 0.6, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                          >
                             {overdue}
                             <span className="sr-only"> tâche(s) en retard</span>
-                          </span>
+                          </m.span>
                         ) : null}
                       </>
                     )}
@@ -135,10 +147,10 @@ export function AppLayout() {
                 {initials(user)}
               </span>
               <div className="user-chip__text">
-                <div className="user-chip__name">{fullName(user)}</div>
+                <div className="user-chip__name" title={fullName(user)}>{fullName(user)}</div>
                 <div className="user-chip__role">{ROLE_LABELS[user.role]}</div>
               </div>
-              <SettingsMenu placement="up" />
+              <SettingsMenu />
               <Button variant="ghost" icon size="sm" onClick={doLogout} loading={leaving} aria-label="Se déconnecter" title="Se déconnecter">
                 {!leaving ? <LogOut size={16} /> : null}
               </Button>
@@ -146,8 +158,19 @@ export function AppLayout() {
           </div>
         </aside>
 
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <main className="main" id="contenu" tabIndex={-1}>
-          <PageTransition key={location.pathname}>{outlet}</PageTransition>
+          <m.div
+            key={location.pathname}
+            className="page"
+            initial={{ y: 12 }}
+            animate={{ y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Suspense fallback={<PageFallback />}>
+              <Outlet />
+            </Suspense>
+          </m.div>
         </main>
       </div>
     </>

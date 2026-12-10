@@ -1,15 +1,15 @@
 # Rapport de tests
 
-Date d'exécution : 10 décembre 2026 (relancés après la réorganisation en dossiers `backend/` et `frontend/`). Environnement : Linux, Node.js 22, PostgreSQL 16, Google Chrome (tests de bout en bout).
+Date d'exécution : 10 décembre 2026 (relancés après l'ajout des 8 fonctionnalités et l'audit de robustesse et de sécurité). Environnement : Linux, Node.js 22, PostgreSQL 16, Google Chrome (tests de bout en bout).
 
 ## Synthèse
 
 | Niveau | Outil | Tests | Résultat |
 | --- | --- | --- | --- |
 | Règles et schémas partagés | Vitest | 39 | **39 réussis** |
-| API + base PostgreSQL réelle | Vitest + Supertest | 87 | **87 réussis** (18,8 s) |
+| API + base PostgreSQL réelle | Vitest + Supertest | 111 | **111 réussis** (23 s) |
 | Composants de l'interface | Vitest + Testing Library | 8 | **8 réussis** |
-| Parcours complets dans le navigateur | Playwright + Chrome | 20 étapes | **20 réussies** |
+| Parcours complets dans le navigateur | Playwright + Chrome | 23 étapes | **23 réussies** |
 | Vérification des types | TypeScript `tsc --noEmit` | 3 paquets | **0 erreur** |
 | Build de production | tsup + Vite | API + Web | **OK** |
 
@@ -30,6 +30,8 @@ Les tests s'exécutent contre une vraie base PostgreSQL (`gestion_projets_test`)
 | `users.test.ts` | 21 | permissions (chef/employé sans accès, 401 sans session), création sans jamais renvoyer le hachage, e-mail en double, soumissions simultanées, refus de créer un administrateur, champs inconnus refusés, réinitialisation de mot de passe, changement de rôle bloqué (A11) et révocation de session, **suppression bloquée si l'employé a une tâche En cours (RG-06)**, désassignation des autres tâches (A3), chef avec projets non supprimable (A4), double suppression, trigger SQL de secours, recherche sans accent |
 | `projects.test.ts` | 19 | création par le chef, **nom unique quelle que soit la casse ou les espaces (RG-02)**, soumissions simultanées, valeurs limites, HTML stocké sans être interprété, visibilité par rôle (RG-07, A2), lecture seule de l'admin, recherche, **statut calculé de bout en bout (RG-01)**, tâches en retard, **suppression refusée si le projet a des tâches (RG-03)**, refus par la base elle-même, suppression et création de tâche concurrentes sans tâche orpheline |
 | `tasks.test.ts` | 28 | création et valeurs par défaut, date limite passée refusée (A9), assignation à un chef ou à un inexistant refusée (RG-05), titre unique dans un projet, périmètre du chef, modification, désassignation, **l'employé change uniquement le statut de ses tâches (RG-08)**, résumé « Mes tâches », suppression, recherche insensible à la casse et aux accents, jokers SQL littéraux, filtres combinés, tri, pagination, paramètres invalides, performance |
+| `features.test.ts` | 14 | échéances proches (drapeau, filtre, compteurs), « en retard » + « échéance proche » refusés ensemble, plage de dates inversée, dates impossibles, date limite à plus de 5 ans refusée (création et modification), historique (création, modifications, statut, aucune entrée sans changement, périmètre, trace après suppression d'un employé, suppression en cascade), export CSV (filtres, périmètre, formules neutralisées, BOM, 401/400), charge par employé limitée au périmètre |
+| `security.test.ts` | 10 | la déconnexion révoque le jeton même copié, jeton falsifié refusé, aucun hachage dans les réponses, caractère NUL refusé (corps et recherche), en-têtes CSP `frame-ancestors 'none'` / `X-Frame-Options: DENY` / `no-store`, vérifications de disponibilité (nom de projet insensible à la casse et aux espaces, titre limité aux projets du chef, e-mail réservé à l'administrateur, 401/403) |
 | `dashboard.test.ts` | 4 | indicateurs exacts pour l'admin, périmètre du chef, base vide, pas de tableau de bord pour l'employé (A7) |
 
 ### Performance
@@ -51,23 +53,28 @@ Exécutés dans Google Chrome sur l'application construite (API + interface), av
 1. Connexion refusée avec un mauvais mot de passe
 2. URL protégée sans session → page de connexion
 3. Chef : création de projet
-4. Chef : nom de projet en double refusé avec message sur le champ
-5. Chef : statut initial Non commencé
-6. Chef : date limite passée refusée côté interface
-7. Chef : création de tâche assignée
-8. Chef : suppression du projet désactivée tant qu'il a des tâches
-9. Employé : voit la tâche et passe son statut à En cours
-10. Employé : le projet apparaît (participation) avec statut En cours
-11. Employé : accès direct à /utilisateurs refusé
-12. Employé : rouvrir une tâche terminée demande confirmation
-13. Admin : suppression bloquée pour un employé avec tâche en cours
-14. Admin : création d'un employé, doublon d'e-mail refusé
-15. Admin : suppression avec saisie de confirmation
-16. Admin : tableau de bord cohérent avec l'API
-17. Admin : lecture seule sur les projets (pas de bouton Modifier)
-18. Chef : supprime la tâche puis le projet vide (confirmation par le nom)
-19. Chef : filtres combinés dans l'URL (statut + en retard)
-20. Chef : recherche sans accent
+4. Chef : nom de projet en double signalé pendant la saisie, envoi bloqué
+5. Chef : fermer un formulaire modifié demande confirmation
+6. Chef : statut initial Non commencé
+7. Chef : date limite passée refusée côté interface
+8. Chef : date limite au-delà de 5 ans refusée côté interface
+9. Chef : création de tâche assignée
+10. Chef : titre de tâche en double signalé pendant la saisie
+11. Chef : suppression du projet désactivée tant qu'il a des tâches
+12. Employé : voit la tâche et passe son statut à En cours
+13. Employé : le projet apparaît (participation) avec statut En cours
+14. Employé : accès direct à /utilisateurs refusé
+15. Employé : rouvrir une tâche terminée demande confirmation
+16. Admin : suppression bloquée pour un employé avec tâche en cours
+17. Admin : création d'un employé, doublon d'e-mail signalé pendant la saisie
+18. Admin : suppression avec saisie de confirmation
+19. Admin : tableau de bord cohérent avec l'API
+20. Admin : lecture seule sur les projets (pas de bouton Modifier)
+21. Chef : supprime la tâche puis le projet vide (confirmation par le nom)
+22. Chef : filtres combinés dans l'URL (statut + en retard)
+23. Chef : recherche sans accent
+
+Un script complémentaire a vérifié dans Chrome les nouvelles fonctionnalités : glisser-déposer d'une tâche dans le Kanban (statut changé et visible dans l'historique), calendrier, recherche Ctrl+K, filtre enregistré, téléchargement de l'export CSV, aucune erreur JavaScript.
 
 ## 5. Vérifications manuelles complémentaires
 
@@ -77,6 +84,8 @@ Exécutés dans Google Chrome sur l'application construite (API + interface), av
 - Captures d'écran des thèmes clair et sombre relues (contraste du texte blanc, badges, graphiques) : voir `docs/captures/`.
 
 ## 6. Limites connues
+
+- La limite de tentatives par adresse e-mail et la limite globale de requêtes sont configurées mais pas couvertes par un test automatique (elles sont relevées dans l'environnement de test pour ne pas gêner les autres tests).
 
 - L'interface est conçue pour ordinateur uniquement (largeur ≥ 1200 px), à la demande du client. Elle n'a pas été testée sur mobile ou tablette.
 - Les parcours de bout en bout ont été exécutés dans Chrome. Firefox et Safari n'ont pas été testés.

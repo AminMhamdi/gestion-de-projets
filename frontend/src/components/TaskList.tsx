@@ -2,9 +2,9 @@
  * Liste de tâches réutilisable (page Tâches, Mes tâches, fiche projet).
  * Les actions proposées dépendent du rôle ; l'API revérifie chaque action.
  */
-import { useState } from 'react';
+import { memo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ListTodo, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, History, ListTodo, Pencil, Trash2 } from 'lucide-react';
 import { TASK_STATUSES, type Paginated, type TaskDTO, type TaskStatus } from '@gp/shared';
 import { errorMessage } from '../api/client';
 import { taskApi, useMutate } from '../api/hooks';
@@ -13,6 +13,7 @@ import { TaskFormModal } from '../forms/TaskForm';
 import { formatDate, fullName, priorityTone, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, taskStatusTone } from '../lib/format';
 import { EmptyState, ErrorState, LoadingRows, useToast } from './Feedback';
 import { ConfirmDialog } from './Modal';
+import { TaskHistoryModal } from './TaskHistory';
 import { Badge, Button } from './ui';
 
 export type SortField = 'dateLimite' | 'priorite' | 'statut' | 'titre';
@@ -29,17 +30,17 @@ interface Props {
   empty: { title: string; text?: string; action?: React.ReactNode };
 }
 
-function StatusControl({ task, canEdit }: { task: TaskDTO; canEdit: boolean }) {
+/** L'utilisateur courant peut-il changer le statut de cette tâche ? (l'API revérifie) */
+export function useCanSetStatus() {
+  const { user } = useAuth();
+  return (t: TaskDTO) => user?.role === 'CHEF_PROJET' || (user?.role === 'EMPLOYE' && t.assignee?.id === user.id);
+}
+
+/** Changement de statut avec confirmation pour rouvrir une tâche terminée (A8). */
+export function useStatusChange(task: TaskDTO) {
   const toast = useToast();
   const mutation = useMutate(taskApi.setStatus);
   const [reopen, setReopen] = useState<TaskStatus | null>(null);
-  if (!canEdit) {
-    return (
-      <Badge tone={taskStatusTone[task.statut]} dot>
-        {TASK_STATUS_LABELS[task.statut]}
-      </Badge>
-    );
-  }
   const apply = async (statut: TaskStatus) => {
     try {
       await mutation.mutateAsync({ id: task.id, statut });
@@ -48,21 +49,56 @@ function StatusControl({ task, canEdit }: { task: TaskDTO; canEdit: boolean }) {
       toast.error(errorMessage(err));
     }
   };
-  const onChange = (statut: TaskStatus) => {
-    if (statut === task.statut) return;
-    // Rouvrir une tâche terminée demande une confirmation (A8).
+  const request = (statut: TaskStatus) => {
+    if (statut === task.statut || mutation.isPending) return;
     if (task.statut === 'TERMINEE') setReopen(statut);
     else void apply(statut);
   };
+  const dialog = reopen ? (
+    <ConfirmDialog
+      title="Rouvrir cette tâche ?"
+      message={
+        <>
+          « {task.titre} » est terminée. La passer à « {TASK_STATUS_LABELS[reopen]} » la comptera de nouveau comme non terminée dans l’avancement du
+          projet.
+        </>
+      }
+      confirmLabel="Rouvrir la tâche"
+      onClose={() => setReopen(null)}
+      onConfirm={async () => {
+        await apply(reopen);
+        setReopen(null);
+      }}
+    />
+  ) : null;
+  return { request, dialog, pending: mutation.isPending };
+}
+
+/** Échéance : date, et badge « En retard » ou « Échéance proche ». */
+export function DeadlineBadge({ task }: { task: TaskDTO }) {
+  if (task.enRetard) return <Badge tone="danger">En retard</Badge>;
+  if (task.echeanceProche) return <Badge tone="warning">Échéance proche</Badge>;
+  return null;
+}
+
+export function StatusControl({ task, canEdit }: { task: TaskDTO; canEdit: boolean }) {
+  const change = useStatusChange(task);
+  if (!canEdit) {
+    return (
+      <Badge tone={taskStatusTone[task.statut]} dot>
+        {TASK_STATUS_LABELS[task.statut]}
+      </Badge>
+    );
+  }
   return (
     <>
       <select
         className="select"
         style={{ minHeight: 34, padding: '4px 32px 4px 12px', fontSize: 13, width: 160 }}
         value={task.statut}
-        disabled={mutation.isPending}
+        disabled={change.pending}
         aria-label={`Statut de la tâche ${task.titre}`}
-        onChange={(e) => onChange(e.target.value as TaskStatus)}
+        onChange={(e) => change.request(e.target.value as TaskStatus)}
       >
         {TASK_STATUSES.map((s) => (
           <option key={s} value={s}>
@@ -70,23 +106,7 @@ function StatusControl({ task, canEdit }: { task: TaskDTO; canEdit: boolean }) {
           </option>
         ))}
       </select>
-      {reopen ? (
-        <ConfirmDialog
-          title="Rouvrir cette tâche ?"
-          message={
-            <>
-              « {task.titre} » est terminée. La passer à « {TASK_STATUS_LABELS[reopen]} » la comptera de nouveau comme non terminée dans l’avancement du
-              projet.
-            </>
-          }
-          confirmLabel="Rouvrir la tâche"
-          onClose={() => setReopen(null)}
-          onConfirm={async () => {
-            await apply(reopen);
-            setReopen(null);
-          }}
-        />
-      ) : null}
+      {change.dialog}
     </>
   );
 }
@@ -100,42 +120,103 @@ function DueDate({ task }: { task: TaskDTO }) {
   );
 }
 
+type SortProp = Props['sort'];
+
+/** En-tête triable (défini hors du rendu : il garde le focus après un clic). */
+function SortHeader({ sort, field, children }: { sort: SortProp; field: SortField; children: React.ReactNode }) {
+  if (!sort) return <>{children}</>;
+  const active = sort.field === field;
+  return (
+    <button className="th-sort" aria-pressed={active} onClick={() => sort.onChange(field)}>
+      {children}
+      {active ? sort.order === 'asc' ? <ArrowUp size={12} aria-label="croissant" /> : <ArrowDown size={12} aria-label="décroissant" /> : null}
+    </button>
+  );
+}
+
+interface RowProps {
+  t: TaskDTO;
+  showProject: boolean;
+  showAssignee: boolean;
+  canEdit: boolean;
+  isChef: boolean;
+  onHistory: Dispatch<SetStateAction<TaskDTO | null>>;
+  onEdit: Dispatch<SetStateAction<TaskDTO | null>>;
+  onDelete: Dispatch<SetStateAction<TaskDTO | null>>;
+}
+
+/** Une ligne mémorisée : ouvrir une fenêtre ou changer une autre ligne ne la redessine pas. */
+const TaskRow = memo(function TaskRow({ t, showProject, showAssignee, canEdit, isChef, onHistory, onEdit, onDelete }: RowProps) {
+  return (
+    <tr>
+      <td style={{ maxWidth: 340 }}>
+        <div className="cell-title">{t.titre}</div>
+        {t.description ? (
+          <div className="cell-sub cell-sub--clamp" title={t.description}>
+            {t.description}
+          </div>
+        ) : null}
+      </td>
+      {showProject ? (
+        <td>
+          <Link className="link" to={`/projets/${t.projectId}`}>
+            {t.projectNom}
+          </Link>
+        </td>
+      ) : null}
+      <td>
+        <Badge tone={priorityTone[t.priorite]}>{TASK_PRIORITY_LABELS[t.priorite]}</Badge>
+      </td>
+      <td style={{ whiteSpace: 'nowrap' }}>
+        <DueDate task={t} />
+        {t.enRetard || t.echeanceProche ? (
+          <div>
+            <DeadlineBadge task={t} />
+          </div>
+        ) : null}
+      </td>
+      {showAssignee ? <td>{t.assignee ? fullName(t.assignee) : <span className="muted">Non assignée</span>}</td> : null}
+      <td>
+        <StatusControl task={t} canEdit={canEdit} />
+      </td>
+      <td className="cell-actions">
+        <div className="row-actions">
+          <Button variant="ghost" icon size="sm" onClick={() => onHistory(t)} aria-label={`Historique de ${t.titre}`} title="Historique">
+            <History size={15} />
+          </Button>
+          {isChef ? (
+            <>
+              <Button variant="ghost" icon size="sm" onClick={() => onEdit(t)} aria-label={`Modifier ${t.titre}`} title="Modifier">
+                <Pencil size={15} />
+              </Button>
+              <Button variant="ghost" icon size="sm" className="btn--ghost-danger" onClick={() => onDelete(t)} aria-label={`Supprimer ${t.titre}`} title="Supprimer">
+                <Trash2 size={15} />
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </td>
+    </tr>
+  );
+});
+
 export function TaskList({ data, isPending, isError, error, refetch, showProject = true, sort, onPage, empty }: Props) {
   const { user } = useAuth();
   const toast = useToast();
   const [editing, setEditing] = useState<TaskDTO | null>(null);
   const [deleting, setDeleting] = useState<TaskDTO | null>(null);
+  const [history, setHistory] = useState<TaskDTO | null>(null);
   const remove = useMutate(taskApi.remove);
+  const canSetStatus = useCanSetStatus();
 
   if (isPending && !data) return <LoadingRows />;
   if (isError) return <ErrorState message={errorMessage(error)} onRetry={refetch} />;
   if (!data || data.items.length === 0) return <EmptyState icon={<ListTodo size={26} />} {...empty} />;
 
   const isChef = user?.role === 'CHEF_PROJET';
-  const canSetStatus = (t: TaskDTO) => isChef || (user?.role === 'EMPLOYE' && t.assignee?.id === user.id);
+  // Pour un employé, la colonne « Assignée à » répéterait toujours son propre nom.
+  const showAssignee = user?.role !== 'EMPLOYE';
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
-
-  const SortHeader = ({ field, children }: { field: SortField; children: React.ReactNode }) =>
-    sort ? (
-      <button className="th-sort" aria-pressed={sort.field === field} onClick={() => sort.onChange(field)}>
-        {children}
-        {sort.field === field ? sort.order === 'asc' ? <ArrowUp size={12} aria-label="croissant" /> : <ArrowDown size={12} aria-label="décroissant" /> : null}
-      </button>
-    ) : (
-      <>{children}</>
-    );
-
-  const actions = (t: TaskDTO) =>
-    isChef ? (
-      <div className="row" style={{ justifyContent: 'flex-end', gap: 4, flexWrap: 'nowrap' }}>
-        <Button variant="ghost" icon size="sm" onClick={() => setEditing(t)} aria-label={`Modifier ${t.titre}`}>
-          <Pencil size={15} />
-        </Button>
-        <Button variant="ghost" icon size="sm" onClick={() => setDeleting(t)} aria-label={`Supprimer ${t.titre}`}>
-          <Trash2 size={15} />
-        </Button>
-      </div>
-    ) : null;
 
   return (
     <>
@@ -144,61 +225,37 @@ export function TaskList({ data, isPending, isError, error, refetch, showProject
           <thead>
             <tr>
               <th scope="col">
-                <SortHeader field="titre">Tâche</SortHeader>
+                <SortHeader sort={sort} field="titre">Tâche</SortHeader>
               </th>
               {showProject ? <th scope="col">Projet</th> : null}
               <th scope="col">
-                <SortHeader field="priorite">Priorité</SortHeader>
+                <SortHeader sort={sort} field="priorite">Priorité</SortHeader>
               </th>
               <th scope="col">
-                <SortHeader field="dateLimite">Date limite</SortHeader>
+                <SortHeader sort={sort} field="dateLimite">Date limite</SortHeader>
               </th>
-              <th scope="col">Assignée à</th>
+              {showAssignee ? <th scope="col">Assignée à</th> : null}
               <th scope="col">
-                <SortHeader field="statut">Statut</SortHeader>
+                <SortHeader sort={sort} field="statut">Statut</SortHeader>
               </th>
-              {isChef ? (
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              ) : null}
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {data.items.map((t) => (
-              <tr key={t.id}>
-                <td style={{ maxWidth: 340 }}>
-                  <div className="cell-title">{t.titre}</div>
-                  {t.description ? (
-                    <div className="cell-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {t.description}
-                    </div>
-                  ) : null}
-                </td>
-                {showProject ? (
-                  <td>
-                    <Link className="link" to={`/projets/${t.projectId}`}>
-                      {t.projectNom}
-                    </Link>
-                  </td>
-                ) : null}
-                <td>
-                  <Badge tone={priorityTone[t.priorite]}>{TASK_PRIORITY_LABELS[t.priorite]}</Badge>
-                </td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <DueDate task={t} />
-                  {t.enRetard ? (
-                    <div>
-                      <Badge tone="danger">En retard</Badge>
-                    </div>
-                  ) : null}
-                </td>
-                <td>{t.assignee ? fullName(t.assignee) : <span className="muted">Non assignée</span>}</td>
-                <td>
-                  <StatusControl task={t} canEdit={canSetStatus(t)} />
-                </td>
-                {isChef ? <td className="cell-actions">{actions(t)}</td> : null}
-              </tr>
+              <TaskRow
+                key={t.id}
+                t={t}
+                showProject={showProject}
+                showAssignee={showAssignee}
+                canEdit={canSetStatus(t)}
+                isChef={isChef}
+                onHistory={setHistory}
+                onEdit={setEditing}
+                onDelete={setDeleting}
+              />
             ))}
           </tbody>
         </table>
@@ -224,6 +281,7 @@ export function TaskList({ data, isPending, isError, error, refetch, showProject
         </nav>
       ) : null}
 
+      {history ? <TaskHistoryModal task={history} onClose={() => setHistory(null)} /> : null}
       {editing ? <TaskFormModal task={editing} onClose={() => setEditing(null)} /> : null}
       {deleting ? (
         <ConfirmDialog

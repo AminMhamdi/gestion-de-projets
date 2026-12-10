@@ -153,7 +153,15 @@ export async function deleteUser(id: string, actorId: string): Promise<{ tachesD
       );
     }
     // Décision A3 : les tâches restantes deviennent non assignées.
-    const unassigned = await db.query('UPDATE tasks SET assignee_id = NULL WHERE assignee_id = $1', [id]);
+    // Chaque désaffectation est tracée dans l'historique de la tâche.
+    const unassigned = await db.query(
+      `WITH upd AS (UPDATE tasks SET assignee_id = NULL WHERE assignee_id = $1 RETURNING id)
+       INSERT INTO task_history (task_id, auteur_id, auteur_label, action, changements)
+       SELECT upd.id, $2, COALESCE((SELECT prenom || ' ' || nom FROM users WHERE id = $2), 'Administrateur'), 'MODIFICATION',
+              jsonb_build_array(jsonb_build_object('champ', 'assignee', 'avant', $3::text, 'apres', NULL))
+         FROM upd`,
+      [id, actorId, `${user.prenom} ${user.nom} (compte supprimé)`],
+    );
     await db.query('DELETE FROM users WHERE id = $1', [id]);
     return { tachesDesaffectees: unassigned.rowCount ?? 0 };
   });
