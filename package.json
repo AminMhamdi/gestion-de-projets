@@ -1,0 +1,32 @@
+{
+  "name": "gestion-projets",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Plateforme web de gestion de projets et de tâches",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "predev": "node scripts/prepare-dev.mjs",
+    "dev": "concurrently -k -n backend,frontend -c magenta,cyan \"npm run dev -w @gp/backend\" \"npm run dev -w @gp/frontend\"",
+    "dev:backend": "npm run dev -w @gp/backend",
+    "dev:frontend": "npm run dev -w @gp/frontend",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "npm run db:migrate -w @gp/backend",
+    "db:create-admin": "npm run db:create-admin -w @gp/backend --",
+    "db:seed-demo": "npm run db:seed-demo -w @gp/backend",
+    "build": "npm run build -w @gp/frontend && npm run build -w @gp/backend",
+    "start": "npm run start -w @gp/backend",
+    "test": "npm run test -w @gp/shared && npm run test -w @gp/backend && npm run test -w @gp/frontend",
+    "test:e2e": "npm run test:e2e -w @gp/frontend",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

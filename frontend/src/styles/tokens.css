@@ -1,0 +1,136 @@
+/* =====================================================================
+   Design system « Liquid Glass » — jetons
+   Thème inspiré de la référence fournie : fond photo flouté rose/mauve,
+   verre translucide, texte blanc, bouton principal noir en pilule.
+   Deux ambiances : « Clair » (rose poudré, par défaut) et « Sombre »
+   (prune nuit), via prefers-color-scheme ou data-theme.
+   ===================================================================== */
+
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-34: 2.25rem;
+
+  --r-field: 14px;
+  --r-card: 22px;
+  --r-panel: 26px;
+  --r-pill: 999px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 200ms;
+
+  /* Ambiance claire : rose poudré */
+  --bg-base: #b98a92;
+  --bg-blob-1: #e9b7b0;
+  --bg-blob-2: #8f5f74;
+  --bg-blob-3: #d7a07e;
+  --bg-blob-4: #6e4a63;
+  --bg-veil: rgba(66, 28, 44, 0.36);
+
+  --glass-1: rgba(255, 255, 255, 0.14);
+  --glass-2: rgba(255, 255, 255, 0.12);
+  --glass-3: rgba(92, 56, 70, 0.82);
+  --glass-hover: rgba(255, 255, 255, 0.2);
+  --glass-blur: 26px;
+  --glass-sat: 160%;
+  --glass-edge-top: rgba(255, 255, 255, 0.45);
+  --glass-edge: rgba(255, 255, 255, 0.22);
+  --hairline: rgba(255, 255, 255, 0.16);
+  --hairline-strong: rgba(255, 255, 255, 0.3);
+  --shadow-1: 0 10px 40px rgba(60, 20, 40, 0.18);
+  --shadow-2: 0 30px 80px rgba(40, 10, 25, 0.35);
+
+  --text-1: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.74);
+  --text-3: rgba(255, 255, 255, 0.56);
+  --text-on-light: #1c1418;
+
+  --primary-bg: #141012;
+  --primary-bg-hover: #000000;
+  --primary-fg: #ffffff;
+  --accent: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.2);
+  --focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.55);
+
+  --danger: #ffb4b4;
+  --danger-strong: #e5484d;
+  --danger-soft: rgba(255, 99, 99, 0.24);
+  --success: #6ee7b7;
+  --success-soft: rgba(16, 185, 129, 0.26);
+  --warning: #fde68a;
+  --warning-soft: rgba(245, 158, 11, 0.26);
+  --info: #bfdbfe;
+  --info-soft: rgba(96, 165, 250, 0.28);
+  --neutral: rgba(255, 255, 255, 0.86);
+  --neutral-soft: rgba(255, 255, 255, 0.16);
+  --emerald: #6ee7b7;
+
+  --field-bg: rgba(255, 255, 255, 0.14);
+  --field-bg-hover: rgba(255, 255, 255, 0.2);
+
+  /* Palette des graphiques (vive, lisible sur le verre) */
+  --c-teal: #2dd4bf;
+  --c-emerald: #34d399;
+  --c-orange: #fb923c;
+  --c-violet: #a78bfa;
+  --c-pink: #f472b6;
+  --c-blue: #60a5fa;
+  --c-yellow: #facc15;
+  --c-red: #f87171;
+  --c-grey: rgba(255, 255, 255, 0.45);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg-base: #17101a;
+    --bg-blob-1: #4f2742;
+    --bg-blob-2: #1d1331;
+    --bg-blob-3: #5a3231;
+    --bg-blob-4: #0e0912;
+    --bg-veil: rgba(8, 4, 10, 0.5);
+    --glass-1: rgba(255, 255, 255, 0.1);
+    --glass-2: rgba(255, 255, 255, 0.09);
+    --glass-3: rgba(34, 21, 33, 0.94);
+    --glass-hover: rgba(255, 255, 255, 0.14);
+    --glass-edge-top: rgba(255, 255, 255, 0.24);
+    --glass-edge: rgba(255, 255, 255, 0.12);
+    --field-bg: rgba(255, 255, 255, 0.09);
+    --field-bg-hover: rgba(255, 255, 255, 0.14);
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg-base: #17101a;
+  --bg-blob-1: #4f2742;
+  --bg-blob-2: #1d1331;
+  --bg-blob-3: #5a3231;
+  --bg-blob-4: #0e0912;
+  --bg-veil: rgba(8, 4, 10, 0.5);
+  --glass-1: rgba(255, 255, 255, 0.1);
+  --glass-2: rgba(255, 255, 255, 0.09);
+  --glass-3: rgba(34, 21, 33, 0.94);
+  --glass-hover: rgba(255, 255, 255, 0.14);
+  --glass-edge-top: rgba(255, 255, 255, 0.24);
+  --glass-edge: rgba(255, 255, 255, 0.12);
+  --field-bg: rgba(255, 255, 255, 0.09);
+  --field-bg-hover: rgba(255, 255, 255, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+  }
+}
+:root[data-motion='reduce'] {
+  --dur: 0ms;
+}
