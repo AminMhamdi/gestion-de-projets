@@ -1,7 +1,3 @@
-/**
- * Protection des routes côté interface. C'est une aide à la navigation :
- * la sécurité réelle est appliquée par l'API, qui vérifie chaque requête.
- */
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import type { Role } from '@gp/shared';
 import { useAuth } from './AuthContext';
@@ -22,5 +18,4 @@ export function RequireRole({ roles }: { roles: Role[] }) {
   return <Outlet />;
 }
 
-/** Page d'accueil selon le rôle. */
 export const homeFor = (role: Role) => (role === 'EMPLOYE' ? '/mes-taches' : '/tableau-de-bord');

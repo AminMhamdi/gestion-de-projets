@@ -1,4 +1,3 @@
-/** Fenêtre modale accessible (focus piégé, Échap, retour du focus) et confirmation. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
@@ -10,17 +9,15 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
-  /** Empêche la fermeture pendant un envoi. */
   busy?: boolean;
-  /** Formulaire modifié : demander confirmation avant de fermer sans enregistrer. */
+  // formulaire modifié : confirmer avant de fermer
   dirty?: boolean;
 }
 
-/** Fermeture « protégée » : utilisée par le bouton Annuler des formulaires. */
 const ModalCloseContext = createContext<() => void>(() => undefined);
 export const useModalClose = () => useContext(ModalCloseContext);
 
-/** Bouton Annuler qui passe par la protection « modifications non enregistrées ». */
+// Annuler, en passant par la confirmation si le formulaire est modifié
 export function ModalCancelButton({ disabled, children = 'Annuler' }: { disabled?: boolean; children?: ReactNode }) {
   const requestClose = useModalClose();
   return (
@@ -130,7 +127,7 @@ interface ConfirmProps {
   message: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  /** Si renseigné, l'utilisateur doit retaper ce texte pour confirmer (opérations irréversibles). */
+  // texte à recopier pour confirmer une action irréversible
   typeToConfirm?: string;
   onConfirm: () => Promise<unknown> | void;
   onClose: () => void;

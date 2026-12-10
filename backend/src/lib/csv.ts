@@ -1,8 +1,3 @@
-/**
- * Génération CSV pour Excel (séparateur « ; », UTF-8 avec BOM).
- * Protection contre l'injection de formules : une cellule qui commence par
- * = + - @ (ou tabulation / retour chariot) est préfixée d'une apostrophe.
- */
 const FORMULA_START = /^[=+\-@\t\r]/;
 
 export function csvCell(value: unknown): string {

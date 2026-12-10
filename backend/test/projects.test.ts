@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { app, dateOffset, insertProject, insertTask, loginAs, pool, request, resetDb } from './helpers.js';
+import { app, dateOffset, insertProject, insertTask, loginAs, pool, request, resetDb, projectDates } from './helpers.js';
 
 beforeEach(resetDb);
 
 describe('création et unicité (RG-02)', () => {
   it('le chef crée un projet dont il devient responsable, statut Non commencé', async () => {
     const { agent, user } = await loginAs('CHEF_PROJET');
-    const res = await agent.post('/api/projects').send({ nom: '  Refonte   site ', description: '' });
+    const res = await agent.post('/api/projects').send({ ...projectDates(), nom: '  Refonte   site ', description: '' });
     expect(res.status).toBe(201);
     expect(res.body.project).toMatchObject({ nom: 'Refonte site', description: null, statut: 'NON_COMMENCE', avancement: 0, totalTaches: 0 });
     expect(res.body.project.chef.id).toBe(user.id);
@@ -14,33 +14,33 @@ describe('création et unicité (RG-02)', () => {
   it('nom en double (casse, espaces) → 409, même chez un autre chef', async () => {
     const { agent } = await loginAs('CHEF_PROJET');
     const { agent: other } = await loginAs('CHEF_PROJET');
-    await agent.post('/api/projects').send({ nom: 'Refonte site' });
-    const res = await other.post('/api/projects').send({ nom: 'REFONTE  SITE' });
+    await agent.post('/api/projects').send({ ...projectDates(), nom: 'Refonte site' });
+    const res = await other.post('/api/projects').send({ ...projectDates(), nom: 'REFONTE  SITE' });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('PROJECT_NAME_TAKEN');
   });
   it('soumissions répétées simultanées : un seul projet', async () => {
     const { agent } = await loginAs('CHEF_PROJET');
-    const rs = await Promise.all([1, 2, 3, 4].map(() => agent.post('/api/projects').send({ nom: 'ERP' })));
+    const rs = await Promise.all([1, 2, 3, 4].map(() => agent.post('/api/projects').send({ ...projectDates(), nom: 'ERP' })));
     expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
     expect((await pool.query('SELECT 1 FROM projects')).rowCount).toBe(1);
   });
   it('valeurs limites du nom', async () => {
     const { agent } = await loginAs('CHEF_PROJET');
-    expect((await agent.post('/api/projects').send({ nom: 'ab' })).status).toBe(400);
-    expect((await agent.post('/api/projects').send({ nom: 'a'.repeat(101) })).status).toBe(400);
-    expect((await agent.post('/api/projects').send({ nom: 'a'.repeat(100) })).status).toBe(201);
+    expect((await agent.post('/api/projects').send({ ...projectDates(), nom: 'ab' })).status).toBe(400);
+    expect((await agent.post('/api/projects').send({ ...projectDates(), nom: 'a'.repeat(101) })).status).toBe(400);
+    expect((await agent.post('/api/projects').send({ ...projectDates(), nom: 'a'.repeat(100) })).status).toBe(201);
     expect((await agent.post('/api/projects').send({})).status).toBe(400);
   });
   it('admin et employé ne peuvent pas créer de projet', async () => {
     for (const role of ['ADMIN', 'EMPLOYE'] as const) {
       const { agent } = await loginAs(role);
-      expect((await agent.post('/api/projects').send({ nom: 'Interdit' })).status).toBe(403);
+      expect((await agent.post('/api/projects').send({ ...projectDates(), nom: 'Interdit' })).status).toBe(403);
     }
   });
   it('contenu HTML stocké tel quel (échappé à l’affichage), pas interprété', async () => {
     const { agent } = await loginAs('CHEF_PROJET');
-    const res = await agent.post('/api/projects').send({ nom: '<script>alert(1)</script>' });
+    const res = await agent.post('/api/projects').send({ ...projectDates(), nom: '<script>alert(1)</script>' });
     expect(res.status).toBe(201);
     expect(res.headers['content-type']).toMatch(/application\/json/);
   });
@@ -131,14 +131,39 @@ describe('modification et suppression (RG-03)', () => {
     const p = await insertProject(user.id);
     expect((await agent.patch(`/api/projects/${p}`).send({})).status).toBe(400);
   });
-  it('suppression refusée si le projet contient des tâches', async () => {
+  it('suppression refusée si une tâche est en cours', async () => {
+    const { agent, user } = await loginAs('CHEF_PROJET');
+    const p = await insertProject(user.id);
+    await insertTask(p, { statut: 'TERMINEE' });
+    await insertTask(p, { statut: 'EN_COURS' });
+    const res = await agent.delete(`/api/projects/${p}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('PROJECT_NOT_FINISHED');
+    expect(res.body.error.message).toMatch(/1 en cours/);
+  });
+  it('suppression refusée si une tâche n’est pas commencée', async () => {
     const { agent, user } = await loginAs('CHEF_PROJET');
     const p = await insertProject(user.id);
     await insertTask(p);
-    const res = await agent.delete(`/api/projects/${p}`);
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('PROJECT_NOT_EMPTY');
-    expect(res.body.error.message).toMatch(/1 tâche/);
+    expect((await agent.delete(`/api/projects/${p}`)).status).toBe(409);
+  });
+  it('suppression d’un projet terminé : ses tâches et leur historique partent avec lui', async () => {
+    const { agent, user } = await loginAs('CHEF_PROJET');
+    const p = await insertProject(user.id);
+    const t = await insertTask(p, { statut: 'TERMINEE' });
+    await insertTask(p, { statut: 'TERMINEE' });
+    await pool.query(`INSERT INTO task_history (task_id, auteur_label, action) VALUES ($1, 'Test', 'STATUT')`, [t]);
+    expect((await agent.delete(`/api/projects/${p}`)).status).toBe(204);
+    const { rows } = await pool.query('SELECT (SELECT count(*) FROM tasks WHERE project_id = $1)::int AS t, (SELECT count(*) FROM task_history WHERE task_id = $2)::int AS h', [p, t]);
+    expect(rows[0]).toEqual({ t: 0, h: 0 });
+  });
+  it('suppression et réouverture d’une tâche simultanées : jamais de tâche en cours supprimée', async () => {
+    const { agent, user } = await loginAs('CHEF_PROJET');
+    const p = await insertProject(user.id);
+    const t = await insertTask(p, { statut: 'TERMINEE' });
+    await Promise.all([agent.delete(`/api/projects/${p}`), agent.patch(`/api/tasks/${t}/status`).send({ statut: 'EN_COURS' })]);
+    const { rows } = await pool.query('SELECT (SELECT count(*) FROM projects WHERE id = $1)::int AS p, (SELECT statut FROM tasks WHERE id = $2) AS s', [p, t]);
+    expect([{ p: 0, s: null }, { p: 1, s: 'EN_COURS' }]).toContainEqual(rows[0]);
   });
   it('suppression d’un projet vide', async () => {
     const { agent, user } = await loginAs('CHEF_PROJET');

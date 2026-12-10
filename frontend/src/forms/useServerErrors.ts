@@ -1,4 +1,3 @@
-/** Reporte les erreurs de champ renvoyées par l'API sur les champs du formulaire. */
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiError } from '../api/client';
 

@@ -43,10 +43,8 @@ authRouter.post('/login', loginLimiter, emailLimiter, async (req, res) => {
   res.json({ user });
 });
 
-/**
- * Déconnexion : le cookie est effacé et la version de session est incrémentée,
- * ce qui invalide aussi un jeton qui aurait été copié (toutes les sessions du compte).
- */
+// Déconnexion : le cookie est effacé et la version de session est incrémentée,
+// ce qui invalide aussi un jeton qui aurait été copié (toutes les sessions du compte).
 authRouter.post('/logout', async (req, res) => {
   const token: unknown = req.cookies?.[SESSION_COOKIE];
   if (typeof token === 'string' && token) {

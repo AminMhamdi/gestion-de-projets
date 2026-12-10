@@ -86,6 +86,10 @@ Relancer la commande avec la même adresse réinitialise le mot de passe de cet 
 | `npm run db:migrate` | applique les migrations |
 | `npm run db:seed-test` | charge un jeu d'essai complet (23 comptes aux noms arabes fictifs, 8 projets, 48 tâches) dans une base vide ; ajoutez `-- --reset` pour **effacer** les données existantes avant. Mot de passe : `Essai2026!` |
 
+### Tester plusieurs rôles dans le même navigateur
+
+La session est un cookie propre à chaque adresse. Ouvrez chaque rôle sur une adresse différente, par exemple http://admin.localhost:5173, http://chef.localhost:5173 et http://employe.localhost:5173 (Chrome et Edge envoient automatiquement `*.localhost` vers votre ordinateur). Chaque onglet garde alors son propre compte.
+
 ## Lancer en production
 
 ```bash

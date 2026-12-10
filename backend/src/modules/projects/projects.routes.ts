@@ -21,11 +21,9 @@ const availabilityQuery = z.object({
   excludeId: z.string().uuid().optional(),
 });
 
-/**
- * Vérification préalable (avant envoi du formulaire) : le nom est-il libre ?
- * Le nom doit être unique dans toute la plateforme (RG-02) ; la réponse ne
- * révèle rien d'autre que « libre / déjà pris ». La contrainte en base reste la garantie.
- */
+// Vérification préalable (avant envoi du formulaire) : le nom est-il libre ?
+// Le nom doit être unique dans toute la plateforme (RG-02) ; la réponse ne
+// révèle rien d'autre que « libre / déjà pris ». La contrainte en base reste la garantie.
 projectsRouter.get('/name-available', requireRole('CHEF_PROJET'), async (req, res) => {
   const { nom, excludeId } = parse(availabilityQuery, req.query);
   const clean = normalizeLabel(nom);

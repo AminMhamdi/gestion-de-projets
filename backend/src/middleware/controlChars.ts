@@ -1,8 +1,3 @@
-/**
- * Rejette les requêtes contenant le caractère NUL (\u0000) dans le corps ou
- * les paramètres : PostgreSQL le refuse dans un texte et il sert souvent à
- * contourner des filtres. On répond 400 avec un message clair plutôt qu'une 500.
- */
 import type { RequestHandler } from 'express';
 import { badRequest } from '../lib/errors.js';
 

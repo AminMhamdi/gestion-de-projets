@@ -1,10 +1,3 @@
-/**
- * Jeu de données de TEST (livrable du CdC §9) — à n'utiliser que pour une
- * démonstration ou des essais. Les comptes créés ont des adresses en
- * @demo.local pour qu'ils soient immédiatement reconnaissables.
- * Refuse de s'exécuter en production, ou si la base contient déjà des projets.
- * Usage : npm run db:seed-demo
- */
 import { config } from '../config.js';
 import { pool, withTransaction } from '../db/pool.js';
 import { hashPassword } from '../lib/password.js';
@@ -78,6 +71,15 @@ await withTransaction(async (db) => {
       [pid[p], titre, statut, priorite, assignee ? ids[assignee] : null],
     );
   }
+  // Période de chaque projet : elle couvre toutes ses tâches (début avant la
+  // première date limite, fin une semaine après la dernière).
+  await db.query(`
+    UPDATE projects p
+       SET date_debut = LEAST(p.created_at::date, COALESCE(t.min_d, p.created_at::date)) - 7,
+           date_fin   = COALESCE(t.max_d + 7, p.created_at::date + 90)
+      FROM (SELECT p2.id, min(t2.date_limite) AS min_d, max(t2.date_limite) AS max_d
+              FROM projects p2 LEFT JOIN tasks t2 ON t2.project_id = p2.id GROUP BY p2.id) t
+     WHERE t.id = p.id`);
 });
 
 console.log('Jeu de données de TEST chargé.');

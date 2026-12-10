@@ -1,6 +1,3 @@
-/* =====================================================================
-   Base, arrière-plan, verre, mise en page (ordinateur) et composants
-   ===================================================================== */
 @import './tokens.css';
 
 *,
@@ -38,7 +35,7 @@ option {
   background: #fff;
 }
 
-/* --- Arrière-plan : photo floutée (facultative) + nuances chaudes --------- */
+/* Arrière-plan : photo floutée (facultative) + nuances chaudes */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -83,7 +80,7 @@ option {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* --- Verre -------------------------------------------------------------- */
+/* Verre */
 .glass {
   position: relative;
   background: var(--glass-2);
@@ -105,7 +102,7 @@ option {
   }
 }
 
-/* --- Accessibilité -------------------------------------------------------- */
+/* Accessibilité */
 :focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -136,7 +133,7 @@ option {
   top: 12px;
 }
 
-/* --- Mise en page --------------------------------------------------------- */
+/* Mise en page */
 .shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -395,7 +392,7 @@ option {
   font-variant-numeric: tabular-nums;
 }
 
-/* --- Cartes de statistiques ------------------------------------------------ */
+/* Cartes de statistiques */
 .stat {
   padding: 20px;
   display: flex;
@@ -476,7 +473,7 @@ option {
   background: linear-gradient(135deg, #a8a29e, #57534e);
 }
 
-/* --- Boutons ---------------------------------------------------------------- */
+/* Boutons */
 .btn {
   --btn-bg: var(--field-bg);
   --btn-fg: var(--text-1);
@@ -565,7 +562,7 @@ option {
   }
 }
 
-/* --- Champs ----------------------------------------------------------------- */
+/* Champs */
 .field {
   display: flex;
   flex-direction: column;
@@ -678,7 +675,7 @@ option {
   margin-top: 4px;
 }
 
-/* --- Badges --------------------------------------------------------------- */
+/* Badges */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -725,7 +722,7 @@ option {
   color: #fff;
 }
 
-/* --- Barres de progression ------------------------------------------------- */
+/* Barres de progression */
 .progress {
   height: 8px;
   border-radius: var(--r-pill);
@@ -745,7 +742,7 @@ option {
   transition: width 500ms var(--ease);
 }
 
-/* --- Tableau ------------------------------------------------------------- */
+/* Tableau */
 .table-wrap {
   overflow-x: auto;
 }
@@ -820,7 +817,7 @@ option {
   font-weight: 700;
 }
 
-/* --- Barre de filtres ------------------------------------------------------ */
+/* Barre de filtres */
 .filters {
   display: grid;
   grid-template-columns: minmax(240px, 2fr) repeat(4, minmax(150px, 1fr));
@@ -853,7 +850,7 @@ option {
   accent-color: #f472b6;
 }
 
-/* --- Pagination ------------------------------------------------------------ */
+/* Pagination */
 .pagination {
   display: flex;
   align-items: center;
@@ -865,7 +862,7 @@ option {
   color: var(--text-2);
 }
 
-/* --- États vides, chargement, alertes ------------------------------------ */
+/* États vides, chargement, alertes */
 .empty {
   display: flex;
   flex-direction: column;
@@ -920,7 +917,7 @@ option {
   padding-left: 18px;
 }
 
-/* --- Fenêtres modales ------------------------------------------------------ */
+/* Fenêtres modales */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -967,7 +964,7 @@ option {
   font-size: var(--fs-13);
 }
 
-/* --- Notifications ---------------------------------------------------------- */
+/* Notifications */
 .toasts {
   position: fixed;
   z-index: 60;
@@ -997,7 +994,7 @@ option {
   flex: 1;
 }
 
-/* --- Contrôle segmenté (pilules) ------------------------------------------- */
+/* Contrôle segmenté (pilules) */
 .segmented {
   display: inline-flex;
   padding: 3px;
@@ -1043,7 +1040,7 @@ option {
   color: var(--text-on-light);
 }
 
-/* --- Connexion ---------------------------------------------------------------- */
+/* Connexion */
 .auth-page {
   min-height: 100vh;
   display: grid;
@@ -1074,7 +1071,7 @@ option {
   font-size: var(--fs-13);
 }
 
-/* --- Graphiques et listes de progression ----------------------------------------- */
+/* Graphiques et listes de progression */
 .legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1143,7 +1140,7 @@ option {
   text-align: center;
 }
 
-/* --- Cartes projet ----------------------------------------------------------- */
+/* Cartes projet */
 .project-card {
   display: flex;
   flex-direction: column;
@@ -1185,12 +1182,12 @@ option {
   color: var(--text-3);
 }
 
-/* =========================================================================
+/*
    Animations et transitions
    Toutes sont neutralisées si l'utilisateur a demandé moins d'animations.
    Les entrées utilisent la propriété `translate` (et non `transform`) pour ne
    pas entrer en conflit avec les effets de survol gérés par framer-motion.
-   ========================================================================= */
+*/
 @keyframes gp-rise {
   from {
     opacity: 0;
@@ -1424,7 +1421,7 @@ html.theme-anim *::after {
     fill 400ms var(--ease) !important;
 }
 
-/* --- Réglages (roue dentée) ------------------------------------------------ */
+/* Réglages (roue dentée) */
 .settings {
   position: relative;
 }
@@ -1552,18 +1549,18 @@ html.theme-anim *::after {
   }
 }
 
-/* =========================================================================
+/*
    Fonctions de pilotage : Kanban, calendrier, historique, recherche rapide,
    filtres enregistrés, charge par employé, impression.
-   ========================================================================= */
+*/
 
-/* --- Lien désactivé ayant l'apparence d'un bouton ------------------------- */
+/* Lien désactivé ayant l'apparence d'un bouton */
 .btn.is-disabled {
   opacity: 0.45;
   pointer-events: none;
 }
 
-/* --- Raccourci clavier ------------------------------------------------------ */
+/* Raccourci clavier */
 .kbd {
   display: inline-flex;
   align-items: center;
@@ -1575,7 +1572,7 @@ html.theme-anim *::after {
   color: var(--text-2);
 }
 
-/* --- Bouton de recherche de la barre latérale ------------------------------ */
+/* Bouton de recherche de la barre latérale */
 .search-trigger {
   display: flex;
   align-items: center;
@@ -1601,7 +1598,7 @@ html.theme-anim *::after {
   text-align: left;
 }
 
-/* --- Recherche rapide (Ctrl+K) --------------------------------------------- */
+/* Recherche rapide (Ctrl+K) */
 .palette-backdrop {
   position: fixed;
   inset: 0;
@@ -1699,7 +1696,7 @@ html.theme-anim *::after {
   color: var(--text-3);
 }
 
-/* --- Kanban ------------------------------------------------------------------ */
+/* Kanban */
 .kanban {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1813,7 +1810,7 @@ html.theme-anim *::after {
   width: 100% !important;
 }
 
-/* --- Calendrier --------------------------------------------------------------- */
+/* Calendrier */
 .calendar__bar {
   display: flex;
   align-items: center;
@@ -1948,7 +1945,7 @@ html.theme-anim *::after {
   background: #ef4444;
 }
 
-/* --- Historique ------------------------------------------------------------- */
+/* Historique */
 .timeline {
   list-style: none;
   margin: 0;
@@ -2016,7 +2013,7 @@ html.theme-anim *::after {
   overflow-wrap: anywhere;
 }
 
-/* --- Filtres enregistrés ------------------------------------------------------ */
+/* Filtres enregistrés */
 .saved-filters {
   display: flex;
   flex-wrap: wrap;
@@ -2061,7 +2058,7 @@ html.theme-anim *::after {
   opacity: 1;
 }
 
-/* --- Avis « échéance proche » ------------------------------------------------- */
+/* Avis « échéance proche » */
 .notice {
   display: flex;
   align-items: center;
@@ -2093,7 +2090,7 @@ html.theme-anim *::after {
   font-weight: 600;
 }
 
-/* --- Charge par employé ------------------------------------------------------- */
+/* Charge par employé */
 .legend--inline {
   display: flex;
   flex-wrap: wrap;
@@ -2135,7 +2132,7 @@ html.theme-anim *::after {
   min-width: 4px;
 }
 
-/* --- Impression / PDF du tableau de bord -------------------------------------- */
+/* Impression / PDF du tableau de bord */
 .print-only {
   display: none;
 }
@@ -2208,7 +2205,7 @@ html.theme-anim *::after {
   }
 }
 
-/* ---------- Audit : correctifs visuels et garde de fermeture */
+/* Audit : correctifs visuels et garde de fermeture */
 .palette__input:focus,
 .palette__input:focus-visible {
   outline: none;
@@ -2231,9 +2228,9 @@ html.theme-anim *::after {
   }
 }
 
-/* =========================================================================
+/*
    Finitions UI/UX : chargement, micro-interactions, cohérence
-   ========================================================================= */
+*/
 
 /* Barre de chargement fine en haut de l'écran (seulement si le chargement dure). */
 .top-progress {
@@ -2380,4 +2377,285 @@ html.theme-anim *::after {
   .btn--icon svg {
     transition: none;
   }
+}
+
+/* Période d'un projet et suppression depuis la carte */
+.project-period {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.project-period--late {
+  color: #fecaca;
+}
+.project-card-wrap {
+  position: relative;
+}
+.project-card__delete {
+  position: absolute;
+  top: 14px;
+  right: 120px;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+.project-card-wrap:hover .project-card__delete,
+.project-card__delete:focus-visible {
+  opacity: 1;
+}
+.project-card__delete:disabled {
+  pointer-events: auto;
+  cursor: not-allowed;
+}
+.project-card-wrap .project-card__delete:disabled {
+  opacity: 0;
+}
+.project-card-wrap:hover .project-card__delete:disabled {
+  opacity: 0.45;
+}
+
+/* Notifications */
+.brand .notif-bell {
+  margin-left: auto;
+}
+.notif-bell {
+  position: relative;
+}
+.notif-bell__count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger-strong);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.12);
+}
+.toast__icon--info {
+  color: var(--info);
+}
+.notif-panel {
+  position: fixed;
+  z-index: 70;
+  width: 380px;
+  max-height: min(560px, calc(100vh - 40px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--glass-3);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-edge-top), var(--shadow-2);
+  color: var(--text-1);
+  transform-origin: top left;
+  overflow: hidden;
+}
+.notif-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 8px 18px;
+}
+.notif-panel__title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.notif-panel__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-12, 0.75rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+.notif-panel__all:hover:not(:disabled) {
+  background: var(--glass-hover);
+  color: var(--text-1);
+}
+.notif-panel__all:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.notif-panel__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 14px 10px;
+}
+.notif-panel__tabs button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-12, 0.75rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+.notif-panel__tabs button[aria-selected='true'] {
+  background: rgba(255, 255, 255, 0.9);
+  color: #2a1424;
+}
+.notif-panel__list {
+  overflow-y: auto;
+  padding: 0 8px 8px;
+  border-top: 1px solid var(--glass-edge);
+}
+.notif-panel__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  text-align: center;
+}
+.notif {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.notif:hover {
+  background: var(--glass-hover);
+}
+.notif:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.notif.is-static {
+  cursor: default;
+}
+.notif.is-unread {
+  background: rgba(255, 255, 255, 0.1);
+}
+.notif__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.notif__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.notif__msg {
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.notif.is-unread .notif__msg {
+  color: var(--text-1);
+  font-weight: 500;
+}
+.notif__time {
+  font-size: var(--fs-11);
+  color: var(--text-3);
+}
+.notif__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--danger-strong);
+}
+
+/* Filtres des projets */
+.filters--projects {
+  grid-template-columns: minmax(220px, 2fr) repeat(auto-fit, minmax(140px, 1fr));
+}
+.smart-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.smart-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 6px 0 13px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.smart-chip:hover {
+  background: var(--glass-hover);
+}
+.smart-chip[aria-pressed='true'] {
+  background: var(--primary-bg);
+  color: var(--primary-fg);
+}
+.smart-chip__count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.22);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+.smart-chip[aria-pressed='true'] .smart-chip__count {
+  background: rgba(255, 255, 255, 0.2);
+}
+.segmented__count {
+  font-size: var(--fs-11);
+  opacity: 0.7;
+}
+.cal-filters {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.cal-filters .select {
+  width: auto;
+}
+.field__static {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: var(--r-md, 12px);
+  border: 1px dashed var(--hairline);
+  color: var(--text-2);
+  font-size: var(--fs-14);
 }

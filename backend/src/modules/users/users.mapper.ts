@@ -10,7 +10,7 @@ export interface UserRow {
   updated_at: Date;
 }
 
-/** Colonnes publiques : password_hash et session_version ne sortent jamais. */
+// password_hash et session_version ne sont jamais renvoyés
 export const USER_COLUMNS = 'id, prenom, nom, email, role, created_at, updated_at';
 
 export const toUserDTO = (r: UserRow): UserDTO => ({

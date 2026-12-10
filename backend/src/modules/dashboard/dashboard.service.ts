@@ -1,8 +1,3 @@
-/**
- * Tableau de bord (§5) : total des projets, tâches terminées, en cours,
- * non commencées et en retard. Périmètre global (admin) ou limité aux
- * projets du chef. Toutes les valeurs viennent de la base, rien n'est estimé.
- */
 import type { DashboardDTO, ProjectStatus, TaskPriority } from '@gp/shared';
 import { DUE_SOON_DAYS } from '@gp/shared';
 import { pool } from '../../db/pool.js';

@@ -1,8 +1,3 @@
-/**
- * Énumérations métier définies par le cahier des charges (§4 et §5).
- * Les valeurs techniques sont identiques aux types ENUM PostgreSQL.
- */
-
 export const ROLES = ['ADMIN', 'CHEF_PROJET', 'EMPLOYE'] as const;
 export type Role = (typeof ROLES)[number];
 

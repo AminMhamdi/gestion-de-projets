@@ -1,4 +1,3 @@
-/** Tableau de bord (§5) : indicateurs et graphiques, global (admin) ou par chef. */
 import { Link, useNavigate } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { AlarmClock, CalendarClock, CheckCircle2, ChevronRight, CircleDashed, FolderKanban, Loader, Plus, Printer, Users } from 'lucide-react';
@@ -191,7 +190,7 @@ function SmallBars({ title, sub, rows }: { title: string; sub: string; rows: { l
   );
 }
 
-/** Charge de travail par employé : barres empilées (non commencées, en cours, terminées). */
+// Charge par employé (barres empilées par statut)
 function Workload({ d }: { d: DashboardDTO }) {
   const navigate = useNavigate();
   const rows = d.chargeParEmploye;

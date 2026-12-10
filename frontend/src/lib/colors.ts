@@ -1,4 +1,3 @@
-/** Couleur stable par élément (même projet → même couleur partout). */
 const GRADS = ['grad-pink', 'grad-violet', 'grad-orange', 'grad-teal', 'grad-blue', 'grad-emerald', 'grad-yellow', 'grad-red'] as const;
 const HEX = ['#f472b6', '#a78bfa', '#fb923c', '#2dd4bf', '#60a5fa', '#34d399', '#facc15', '#f87171'] as const;
 

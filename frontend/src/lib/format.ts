@@ -3,13 +3,12 @@ import { PROJECT_STATUS_LABELS, ROLE_LABELS, TASK_PRIORITY_LABELS, TASK_STATUS_L
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-/** AAAA-MM-JJ → « 12 déc. 2026 » (sans décalage de fuseau). */
+// « 2026-12-12 » → « 12 déc. 2026 »
 export function formatDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
   return dateFmt.format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-/** Date du jour locale au format AAAA-MM-JJ (attribut min des champs date). */
 export function todayLocal(): string {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;

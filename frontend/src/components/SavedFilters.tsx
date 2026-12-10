@@ -1,7 +1,3 @@
-/**
- * Filtres enregistrés : combinaisons de filtres nommées, conservées dans ce
- * navigateur pour l'utilisateur connecté (aucune donnée envoyée au serveur).
- */
 import { useEffect, useState } from 'react';
 import { AnimatePresence, m } from 'framer-motion';
 import { Bookmark, BookmarkPlus, X } from 'lucide-react';
@@ -17,13 +13,14 @@ export interface SavedFilter {
 const MAX_FILTERS = 10;
 const MAX_NAME = 40;
 
-function storageKey(userId: string) {
-  return `gp-filtres:${userId}`;
+// « taches » garde l'ancienne clé pour ne pas perdre les filtres déjà enregistrés
+function storageKey(userId: string, scope: string) {
+  return scope === 'taches' ? `gp-filtres:${userId}` : `gp-filtres:${scope}:${userId}`;
 }
 
-function load(userId: string): SavedFilter[] {
+function load(userId: string, scope: string): SavedFilter[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(storageKey(userId)) ?? '[]') as unknown;
+    const raw = JSON.parse(localStorage.getItem(storageKey(userId, scope)) ?? '[]') as unknown;
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((f): f is SavedFilter => typeof f?.name === 'string' && typeof f?.query === 'string')
@@ -33,7 +30,7 @@ function load(userId: string): SavedFilter[] {
   }
 }
 
-/** Ne garde que les paramètres de filtre connus (rien d'autre n'est rejoué). */
+// on ne rejoue que des paramètres de filtre connus
 export function sanitizeQuery(query: string, allowed: readonly string[]): string {
   const src = new URLSearchParams(query);
   const out = new URLSearchParams();
@@ -44,21 +41,22 @@ export function sanitizeQuery(query: string, allowed: readonly string[]): string
   return out.toString();
 }
 
-export function SavedFilters({ userId, currentQuery, allowedKeys, onApply }: {
+export function SavedFilters({ userId, scope = 'taches', currentQuery, allowedKeys, onApply }: {
   userId: string;
+  scope?: string;
   currentQuery: string;
   allowedKeys: readonly string[];
   onApply: (query: string) => void;
 }) {
   const toast = useToast();
-  const [filters, setFilters] = useState<SavedFilter[]>(() => load(userId));
+  const [filters, setFilters] = useState<SavedFilter[]>(() => load(userId, scope));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(storageKey(userId), JSON.stringify(filters));
-  }, [filters, userId]);
+    localStorage.setItem(storageKey(userId, scope), JSON.stringify(filters));
+  }, [filters, userId, scope]);
 
   const current = sanitizeQuery(currentQuery, allowedKeys);
   const existing = filters.find((f) => f.query === current);

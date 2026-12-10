@@ -9,7 +9,7 @@ import * as service from './users.service.js';
 export const usersRouter = Router();
 usersRouter.use(requireAuth);
 
-// Liste minimale des employés : nécessaire au chef pour affecter et filtrer.
+// le chef en a besoin pour affecter les tâches
 usersRouter.get('/employees', requireRole('ADMIN', 'CHEF_PROJET'), async (_req, res) => {
   res.json({ items: await service.listEmployees() });
 });
@@ -18,7 +18,7 @@ usersRouter.use(requireRole('ADMIN'));
 
 const emailQuery = z.object({ email: z.string().trim().max(LIMITS.email.max + 10), excludeId: z.string().uuid().optional() });
 
-/** Vérification préalable : cette adresse est-elle déjà utilisée ? (administrateur seulement) */
+// vérification pendant la saisie
 usersRouter.get('/email-available', async (req, res) => {
   const { email, excludeId } = parse(emailQuery, req.query);
   if (!email) return res.json({ available: true });

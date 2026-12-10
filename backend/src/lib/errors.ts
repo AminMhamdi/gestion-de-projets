@@ -1,7 +1,3 @@
-/**
- * Erreurs applicatives : chaque erreur porte un code HTTP, un code stable
- * exploitable par le frontend et un message clair qui explique comment corriger.
- */
 import type { ZodError } from 'zod';
 
 export class AppError extends Error {
@@ -27,7 +23,6 @@ export const notFound = (message: string) => new AppError(404, 'NOT_FOUND', mess
 export const conflict = (code: string, message: string, fields?: Record<string, string>, details?: unknown) =>
   new AppError(409, code, message, fields, details);
 
-/** Convertit une erreur Zod en 400 avec un message par champ. */
 export function fromZod(error: ZodError): AppError {
   const fields: Record<string, string> = {};
   for (const issue of error.issues) {
@@ -38,7 +33,7 @@ export function fromZod(error: ZodError): AppError {
   return badRequest(Object.keys(fields).length > 1 ? 'Certains champs sont invalides. Corrigez-les puis réessayez.' : first, fields);
 }
 
-/** Traduction des violations de contraintes PostgreSQL (filet de sécurité). */
+// Contraintes PostgreSQL → messages lisibles (dernier filet si le service n'a rien vu)
 const CONSTRAINT_ERRORS: Record<string, () => AppError> = {
   users_email_unique: () =>
     conflict('EMAIL_TAKEN', 'Cette adresse e-mail est déjà utilisée par un autre compte.', {
@@ -53,7 +48,7 @@ const CONSTRAINT_ERRORS: Record<string, () => AppError> = {
       titre: 'Une tâche porte déjà ce titre dans ce projet.',
     }),
   tasks_project_id_fkey: () =>
-    conflict('PROJECT_NOT_EMPTY', 'Ce projet contient des tâches : supprimez-les avant de supprimer le projet.'),
+    conflict('PROJECT_NOT_FINISHED', 'Ce projet contient encore des tâches : il ne peut pas être supprimé.'),
   projects_chef_id_fkey: () =>
     conflict('CHEF_HAS_PROJECTS', 'Ce chef de projet dirige encore des projets : il ne peut pas être supprimé.'),
   tasks_assignee_id_fkey: () =>

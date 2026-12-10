@@ -1,4 +1,3 @@
-/** Émission et vérification des jetons de session (JWT HS256). */
 import jwt from 'jsonwebtoken';
 import { config, isProduction } from '../config.js';
 import type { CookieOptions } from 'express';

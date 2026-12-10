@@ -1,4 +1,3 @@
-/** Bouton « Réglages » (roue dentée) et son panneau : choix de l'apparence (clair, sombre, auto). */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'framer-motion';
@@ -11,7 +10,7 @@ function readTheme(): Theme {
   return t === 'light' || t === 'dark' ? t : 'system';
 }
 
-/** Applique le thème avec un fondu des couleurs (sauf si l'utilisateur réduit les animations). */
+// fondu des couleurs au changement de thème, sauf si les animations sont réduites
 function applyTheme(theme: Theme, animate: boolean) {
   const root = document.documentElement;
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -90,7 +89,7 @@ export function SettingsMenu({ placement = 'up' }: { placement?: 'up' | 'down' }
     };
   }, [open]);
 
-  /** Flèches haut/bas pour parcourir les options (motif radiogroup). */
+  // flèches haut/bas comme un radiogroup natif
   const onOptionKey = (e: React.KeyboardEvent, index: number) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();

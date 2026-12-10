@@ -5,7 +5,7 @@ export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(new AppError(404, 'ROUTE_NOT_FOUND', 'Cette adresse n’existe pas.'));
 };
 
-/** Gestionnaire central : réponse uniforme, détails internes jamais exposés. */
+// les détails internes ne partent jamais dans la réponse
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   let appError: AppError | null = err instanceof AppError ? err : fromPg(err);
 

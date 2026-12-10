@@ -28,7 +28,7 @@ tasksRouter.get('/', async (req, res) => {
 
 const frDate = (iso: string) => iso.split('-').reverse().join('/');
 
-/** Export CSV de la liste filtrée (mêmes filtres et même périmètre que la liste). */
+// mêmes filtres et même périmètre que la liste
 tasksRouter.get('/export.csv', async (req, res) => {
   const query = parse(taskListQuerySchema, req.query);
   const { items, truncated } = await service.exportTasks(currentUser(req), query);
@@ -58,7 +58,7 @@ const titleQuery = z.object({
   excludeId: z.string().uuid().optional(),
 });
 
-/** Vérification préalable : ce titre est-il libre dans ce projet (du chef) ? */
+// vérification pendant la saisie
 tasksRouter.get('/title-available', requireRole('CHEF_PROJET'), async (req, res) => {
   const { projectId, titre, excludeId } = parse(titleQuery, req.query);
   await assertOwnProject(currentUser(req), projectId);

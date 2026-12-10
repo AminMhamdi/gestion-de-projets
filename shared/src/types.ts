@@ -1,4 +1,3 @@
-/** Formes des réponses de l'API (DTO). Aucune donnée sensible n'y figure. */
 import type { ProjectStatus, Role, TaskPriority, TaskStatus } from './enums.js';
 
 export interface UserDTO {
@@ -16,6 +15,9 @@ export interface ProjectDTO {
   nom: string;
   description: string | null;
   chef: { id: string; prenom: string; nom: string };
+  dateDebut: string;
+  dateFin: string;
+  finDepassee: boolean;
   statut: ProjectStatus;
   avancement: number;
   totalTaches: number;
@@ -37,7 +39,6 @@ export interface TaskDTO {
   priorite: TaskPriority;
   dateLimite: string;
   enRetard: boolean;
-  /** Non terminée et date limite dans les prochains jours (voir DUE_SOON_DAYS). */
   echeanceProche: boolean;
   assignee: { id: string; prenom: string; nom: string } | null;
   createdAt: string;
@@ -61,7 +62,6 @@ export interface DashboardDTO {
   tachesTerminees: number;
   tachesEnRetard: number;
   tachesEcheanceProche: number;
-  /** Charge de travail de chaque employé, dans le périmètre de l'utilisateur. */
   chargeParEmploye: { id: string; prenom: string; nom: string; nonCommencees: number; enCours: number; terminees: number; enRetard: number }[];
   tachesParPriorite: Record<TaskPriority, number>;
   avancementParProjet: { id: string; nom: string; avancement: number; totalTaches: number; enRetard: number }[];
@@ -77,7 +77,6 @@ export interface MyTasksSummaryDTO {
 
 export type TaskHistoryAction = 'CREATION' | 'MODIFICATION' | 'STATUT';
 
-/** Une modification d'un champ : valeur avant et après (lisibles). */
 export interface TaskHistoryChange {
   champ: 'titre' | 'description' | 'priorite' | 'statut' | 'dateLimite' | 'assignee';
   avant: string | null;
@@ -104,9 +103,40 @@ export interface ApiErrorBody {
   error: { code: string; message: string; fields?: Record<string, string> };
 }
 
-/** Employé tel que proposé dans les listes d'affectation et de filtre. */
 export interface EmployeeOptionDTO {
   id: string;
   prenom: string;
   nom: string;
+}
+
+export const NOTIFICATION_TYPES = [
+  'TACHE_ASSIGNEE',
+  'TACHE_RETIREE',
+  'TACHE_MODIFIEE',
+  'TACHE_SUPPRIMEE',
+  'STATUT_CHANGE',
+  'PROJET_TERMINE',
+  'ECHEANCE_PROCHE',
+  'TACHE_EN_RETARD',
+  'FIN_PROJET_PROCHE',
+  'FIN_PROJET_DEPASSEE',
+  'PROJET_CREE',
+  'PROJET_SUPPRIME',
+  'TACHE_SANS_RESPONSABLE',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export interface NotificationDTO {
+  id: string;
+  type: NotificationType;
+  message: string;
+  taskId: string | null;
+  projectId: string | null;
+  lu: boolean;
+  createdAt: string;
+}
+
+export interface NotificationListDTO {
+  items: NotificationDTO[];
+  nonLues: number;
 }

@@ -41,6 +41,8 @@ Script complet : [`database/schema.sql`](../database/schema.sql) (identique à `
 | `projects` | id, nom, description, chef_id → users, dates | **nom unique** (insensible à la casse et aux espaces de bord), `chef_id` doit être un `CHEF_PROJET` (trigger), `ON DELETE RESTRICT` |
 | `tasks` | id, project_id → projects, titre, description, statut, priorite, date_limite, assignee_id → users (nullable), dates | titre unique dans un projet, `assignee_id` doit être un `EMPLOYE` (trigger), `project_id ON DELETE RESTRICT` |
 
+> La table `notifications` (migration `004_notifications.sql`) est un **ajout demandé par le client, hors cahier des charges** (le cahier ne prévoit pas de notifications ; il n'y a ni e-mail ni push, tout reste dans l'interface). Colonnes : user_id, type, message, task_id et project_id facultatifs (supprimés en cascade), dedup_key, lu, created_at. Les notifications d'action sont écrites dans la même transaction que l'action et jamais envoyées à leur auteur. Les rappels (échéance proche, retard, fin de projet proche ou dépassée) sont calculés à la consultation, avec une clé `dedup_key` unique par utilisateur (tâche + date) : un rappel n'est créé qu'une fois, un rappel non lu devenu faux est retiré, et un verrou consultatif évite les doublons entre onglets.
+
 Énumérations PostgreSQL : `user_role`, `task_status` (`NON_COMMENCEE`, `EN_COURS`, `TERMINEE`), `task_priority` (`BASSE`, `MOYENNE`, `HAUTE`).
 
 ### Statut et avancement d'un projet
@@ -75,7 +77,7 @@ Index uniques ci-dessus, index sur les clés étrangères, sur `(statut)`, `(dat
 | --- | --- | --- | --- |
 | RG-01 | Statut du projet calculé automatiquement à partir des tâches | lecture via la vue | vue `project_overview` (rien n'est stocké) |
 | RG-02 | Nom de projet obligatoire et unique (casse et espaces de bord ignorés) | 409 « Un projet porte déjà ce nom. » | index unique `projects_nom_unique` sur `lower(btrim(nom))` |
-| RG-03 | Projet supprimable seulement s'il n'a aucune tâche | 409 `PROJECT_NOT_EMPTY`, verrou `FOR UPDATE` | `ON DELETE RESTRICT` sur `tasks.project_id` |
+| RG-03 | Projet supprimable seulement s'il est vide ou terminé (aucune tâche en cours ni non commencée). Écart volontaire au cahier, demandé par le client : le cahier exigeait un projet sans tâche | 409 `PROJECT_NOT_FINISHED`, verrou `FOR UPDATE` sur le projet et ses tâches ; les tâches terminées sont supprimées avec le projet | `ON DELETE RESTRICT` sur `tasks.project_id` |
 | RG-04 | Une tâche appartient toujours à un projet | 400 si absent | `project_id NOT NULL` |
 | RG-05 | Une tâche n'est assignée qu'à un employé | 422 `INVALID_ASSIGNEE` | trigger `tasks_assignee_role` |
 | RG-06 | Un employé ayant une tâche « En cours » ne peut pas être supprimé | 409 `USER_HAS_TASKS_IN_PROGRESS` dans une transaction verrouillée | trigger `users_delete_guard` |
@@ -105,7 +107,7 @@ Toutes les routes sont préfixées par `/api`. Le corps et les réponses sont en
 | GET | `/projects` | tous (selon périmètre) | liste avec statut calculé, filtre par statut, recherche par nom |
 | GET | `/projects/name-available` | Chef | nom déjà pris ? (`nom`, `excludeId`), casse et espaces ignorés |
 | GET | `/projects/:id` | tous (selon périmètre) | détail |
-| POST / PATCH / DELETE | `/projects[/:id]` | Chef (ses projets) | créer / modifier / supprimer |
+| POST / PATCH / DELETE | `/projects[/:id]` | Chef (ses projets) | créer (`nom`, `description`, `dateDebut` ≥ aujourd'hui, `dateFin`) / modifier / supprimer (seulement s'il est vide ou terminé) |
 | GET | `/tasks` | tous (selon périmètre) | liste filtrée : `q`, `projectId`, `statut`, `priorite`, `assigneeId` (ou `none`), `dateFrom`, `dateTo`, `overdue`, `dueSoon`, `sort`, `order`, `page`, `pageSize` |
 | GET | `/tasks/summary/mine` | Employé | résumé « Mes tâches » |
 | GET | `/tasks/export.csv` | tous (selon périmètre) | mêmes filtres que la liste, fichier CSV (séparateur `;`, UTF-8 avec BOM, 5 000 lignes max., en-tête `X-Export-Truncated`) |
@@ -115,6 +117,9 @@ Toutes les routes sont préfixées par `/api`. Le corps et les réponses sont en
 | POST / PATCH / DELETE | `/tasks[/:id]` | Chef (tâches de ses projets) | créer / modifier / supprimer |
 | PATCH | `/tasks/:id/status` | Chef, Employé (ses tâches) | changer le statut |
 | GET | `/dashboard` | Admin, Chef | statistiques du tableau de bord |
+| GET | `/notifications` | tous | 50 dernières notifications de l'utilisateur et nombre de non lues (calcule d'abord les rappels) |
+| POST | `/notifications/:id/lu` | tous (les siennes) | marquer une notification comme lue |
+| POST | `/notifications/tout-lu` | tous | tout marquer comme lu |
 | GET | `/health` | public | état de l'API et de la base |
 
 Codes d'erreur : 400 (requête invalide), 401 (non connecté), 403 (rôle ou périmètre), 404 (absent ou hors périmètre), 409 (conflit métier), 415 (type de contenu), 422 (validation), 429 (trop d'essais), 500 (erreur interne, message générique).
@@ -152,6 +157,7 @@ Codes d'erreur : 400 (requête invalide), 401 (non connecté), 403 (rôle ou pé
 | A11 | Création des administrateurs | Par script (`db:create-admin`) ; l'interface gère les chefs et les employés ; un changement de rôle est refusé s'il casse des données |
 | A12 | Mot de passe oublié | Pas d'e-mail (hors périmètre) : l'administrateur réinitialise le mot de passe |
 | A13 | Image de fond | Aucun générateur d'images n'était disponible et les banques d'images étaient inaccessibles : fond en dégradé CSS, avec une photo optionnelle `frontend/public/background.jpg` |
+| A17 | Période d'un projet (demandée par le client, absente du cahier des charges) | Dates de début et de fin obligatoires ; fin ≥ début ; fin pas dans le passé à la création ; la période doit toujours couvrir les dates limites des tâches ; « fin dépassée » signalée si le projet n'est pas terminé |
 | A15 | Date limite trop lointaine | Refusée au-delà de 5 ans (faute de frappe sur l'année, par ex. 2062 au lieu de 2026) |
 | A16 | Échéance proche | Tâche non terminée dont la date limite tombe aujourd'hui ou dans les 2 jours suivants |
 | A14 | Interface | Version ordinateur uniquement (largeur ≥ 1200 px), à la demande du client |

@@ -1,6 +1,5 @@
-/** Chargement, états vides, erreurs, notifications. */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Inbox, X, XCircle } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, Inbox, X, XCircle } from 'lucide-react';
 import { Button } from './ui';
 
 export function FullPageLoader() {
@@ -62,13 +61,12 @@ export function Alert({ tone = 'danger', children }: { tone?: 'danger' | 'warnin
   );
 }
 
-/* ------------------------------------------------------------- Toasts */
 interface Toast {
   id: number;
-  kind: 'success' | 'error';
+  kind: 'success' | 'error' | 'info';
   message: string;
 }
-const ToastContext = createContext<{ success: (m: string) => void; error: (m: string) => void } | null>(null);
+const ToastContext = createContext<{ success: (m: string) => void; error: (m: string) => void; info: (m: string) => void } | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -78,11 +76,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (kind: Toast['kind'], message: string) => {
       const id = next.current++;
       setToasts((t) => [...t.slice(-3), { id, kind, message }]);
-      window.setTimeout(() => dismiss(id), kind === 'error' ? 7000 : 4000);
+      window.setTimeout(() => dismiss(id), kind === 'success' ? 4000 : 7000);
     },
     [dismiss],
   );
-  const api = useMemo(() => ({ success: (m: string) => push('success', m), error: (m: string) => push('error', m) }), [push]);
+  const api = useMemo(() => ({ success: (m: string) => push('success', m), error: (m: string) => push('error', m), info: (m: string) => push('info', m) }), [push]);
   return (
     <ToastContext.Provider value={api}>
       {children}
@@ -91,6 +89,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className="toast glass" role={t.kind === 'error' ? 'alert' : 'status'}>
             {t.kind === 'success' ? (
               <CheckCircle2 size={18} className="toast__icon--success" aria-hidden />
+            ) : t.kind === 'info' ? (
+              <Bell size={18} className="toast__icon--info" aria-hidden />
             ) : (
               <XCircle size={18} className="toast__icon--error" aria-hidden />
             )}

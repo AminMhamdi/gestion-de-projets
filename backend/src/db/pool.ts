@@ -1,7 +1,3 @@
-/**
- * Pool de connexions PostgreSQL. Toutes les requêtes passent par des
- * paramètres ($1, $2…) : aucune concaténation de valeurs dans le SQL.
- */
 import pg from 'pg';
 import { config } from '../config.js';
 
@@ -18,7 +14,6 @@ export const pool = new pg.Pool({
 
 export type Queryable = Pick<pg.PoolClient, 'query'>;
 
-/** Exécute `fn` dans une transaction ; annule tout en cas d'erreur. */
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {

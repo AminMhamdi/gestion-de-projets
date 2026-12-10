@@ -1,4 +1,3 @@
-/** Recrée un schéma vierge dans la base de test puis applique les migrations. */
 import pg from 'pg';
 
 export default async function setup() {

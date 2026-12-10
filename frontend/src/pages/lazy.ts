@@ -1,9 +1,3 @@
-/**
- * Pages chargées à la demande : le premier affichage ne télécharge que le
- * nécessaire. `prefetchPage` précharge une page au survol d'un lien, et
- * `prefetchAllPages` charge le reste quand le navigateur est inactif, pour que
- * la navigation reste instantanée.
- */
 import { lazy } from 'react';
 
 const loaders = {

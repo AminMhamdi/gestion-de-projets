@@ -1,6 +1,6 @@
-/** Accès aux données via TanStack Query : cache, rechargement et invalidation cohérents. */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  NotificationListDTO,
   DashboardDTO,
   EmployeeOptionDTO,
   MyTasksSummaryDTO,
@@ -26,7 +26,6 @@ export const qk = {
   dashboard: ['dashboard'] as const,
 };
 
-/* -------------------------------------------------------------- Projets */
 export const useProjects = (q?: string) =>
   useQuery<ProjectDTO[]>({
     queryKey: qk.projects(q),
@@ -41,7 +40,6 @@ export const useProject = (id: string) =>
     retry: false,
   });
 
-/* --------------------------------------------------------------- Tâches */
 export type TaskQuery = Partial<
   Record<'q' | 'projectId' | 'statut' | 'priorite' | 'assigneeId' | 'dateFrom' | 'dateTo' | 'overdue' | 'dueSoon' | 'sort' | 'order', string>
 > & {
@@ -63,7 +61,7 @@ export const useTaskHistory = (id: string) =>
     queryFn: ({ signal }) => api<{ history: TaskHistoryEntryDTO[] }>('GET', `/tasks/${id}/history`, { signal }).then((r) => r.history),
   });
 
-/** Adresse de l'export CSV avec les filtres courants (le cookie de session suffit). */
+// lien direct : le cookie de session suffit pour l'export
 export function tasksExportUrl(params: TaskQuery): string {
   const url = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -77,7 +75,6 @@ export function tasksExportUrl(params: TaskQuery): string {
 export const useMyTasksSummary = (enabled = true) =>
   useQuery({ queryKey: qk.myTasksSummary, queryFn: () => api<MyTasksSummaryDTO>('GET', '/tasks/summary/mine'), enabled });
 
-/* ----------------------------------------------------------- Utilisateurs */
 export const useUsers = (q?: string) =>
   useQuery<UserDTO[]>({
     queryKey: qk.users(q),
@@ -95,17 +92,15 @@ export const useEmployees = (enabled = true) =>
 
 export const fetchDeletionCheck = (id: string) => api<UserDeletionCheckDTO>('GET', `/users/${id}/deletion-check`);
 
-/* ------------------------------------------------------------ Tableau de bord */
 export const useDashboard = (enabled = true) =>
   useQuery({ queryKey: qk.dashboard, queryFn: () => api<DashboardDTO>('GET', '/dashboard'), enabled });
 
-/* -------------------------------------------------------------- Mutations */
-/** Toute écriture invalide les vues dérivées (statut projet, compteurs, graphiques). */
+// Après une écriture on invalide tout : statut des projets, compteurs et graphiques en dépendent.
 function useInvalidateAll() {
   const qc = useQueryClient();
   return () =>
     Promise.all(
-      ['projects', 'project', 'tasks', 'tasks-summary', 'task-history', 'dashboard', 'users', 'employees', 'availability'].map((k) =>
+      ['projects', 'project', 'tasks', 'tasks-summary', 'task-history', 'dashboard', 'users', 'employees', 'availability', 'notifications'].map((k) =>
         qc.invalidateQueries({ queryKey: [k] }),
       ),
     );
@@ -137,13 +132,10 @@ export const userApi = {
   remove: (id: string) => api<{ tachesDesaffectees: number }>('DELETE', `/users/${id}`),
 };
 
-/* -------------------------------------------------------- Disponibilité */
-/**
- * Vérifie pendant la saisie qu'un nom n'est pas déjà pris (projet, titre de
- * tâche, e-mail). Purement indicatif : le serveur revérifie à l'envoi.
- * Retourne `taken` uniquement quand la réponse est sûre ; en cas d'erreur
- * réseau on ne bloque rien (le serveur tranchera).
- */
+// Vérifie pendant la saisie qu'un nom n'est pas déjà pris (projet, titre de
+// tâche, e-mail). Purement indicatif : le serveur revérifie à l'envoi.
+// Retourne `taken` uniquement quand la réponse est sûre ; en cas d'erreur
+// réseau on ne bloque rien (le serveur tranchera).
 export function useAvailability(
   path: '/projects/name-available' | '/tasks/title-available' | '/users/email-available',
   query: Record<string, string | undefined>,
@@ -164,3 +156,17 @@ export function useAvailability(
   if (q.data) return q.data.available ? 'available' : 'taken';
   return 'idle';
 }
+
+export const useNotifications = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => api<NotificationListDTO>('GET', '/notifications'),
+    enabled,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+
+export const notificationApi = {
+  markRead: (id: string) => api<void>('POST', `/notifications/${id}/lu`),
+  markAllRead: () => api<void>('POST', '/notifications/tout-lu'),
+};

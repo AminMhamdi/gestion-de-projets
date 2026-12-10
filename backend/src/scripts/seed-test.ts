@@ -1,15 +1,3 @@
-/**
- * Jeu de données d'ESSAI complet, pour tester l'application à la main :
- * 1 administrateur, 4 chefs de projet, 18 employés (noms arabes courants,
- * personnes fictives), 8 projets dans tous les états et 48 tâches
- * couvrant chaque cas (en retard, échéance proche, terminées, non assignées…).
- * Les adresses se terminent par @essai.local : elles ne sont pas réelles.
- *
- * Usage :
- *   npm run db:seed-test            (base vide uniquement)
- *   npm run db:seed-test -- --reset (EFFACE toutes les données puis recharge)
- * Refuse de s'exécuter en production.
- */
 import { config } from '../config.js';
 import { pool, withTransaction } from '../db/pool.js';
 import { hashPassword } from '../lib/password.js';
@@ -32,12 +20,10 @@ if (Number(existing.rows[0]!.n) > 0 && !reset) {
 type Role = 'ADMIN' | 'CHEF_PROJET' | 'EMPLOYE';
 const people: { prenom: string; nom: string; role: Role }[] = [
   { prenom: 'Mohamed Ali', nom: 'Ben Ammar', role: 'ADMIN' },
-  // Chefs de projet
   { prenom: 'Leïla', nom: 'Ben Salah', role: 'CHEF_PROJET' },
   { prenom: 'Karim', nom: 'Jaziri', role: 'CHEF_PROJET' },
   { prenom: 'Fatma', nom: 'Bouaziz', role: 'CHEF_PROJET' },
   { prenom: 'Hichem', nom: 'Kammoun', role: 'CHEF_PROJET' },
-  // Employés
   { prenom: 'Sami', nom: 'Trabelsi', role: 'EMPLOYE' },
   { prenom: 'Ines', nom: 'Gharbi', role: 'EMPLOYE' },
   { prenom: 'Youssef', nom: 'Mansouri', role: 'EMPLOYE' },
@@ -68,7 +54,7 @@ const emailOf = (p: { prenom: string; nom: string }) => `${slug(p.prenom)}.${slu
 
 type S = 'NON_COMMENCEE' | 'EN_COURS' | 'TERMINEE';
 type P = 'HAUTE' | 'MOYENNE' | 'FAIBLE';
-/** [titre, statut, priorité, jours par rapport à aujourd'hui, employé (nom) ou null] */
+// [titre, statut, priorité, jours par rapport à aujourd'hui, employé (nom) ou null]
 type T = [string, S, P, number, string | null];
 
 const projects: { nom: string; description: string; chef: string; tasks: T[] }[] = [
@@ -232,6 +218,15 @@ await withTransaction(async (db) => {
       }
     }
   }
+  // Période de chaque projet : elle couvre toutes ses tâches (début avant la
+  // première date limite, fin une semaine après la dernière).
+  await db.query(`
+    UPDATE projects p
+       SET date_debut = LEAST(p.created_at::date, COALESCE(t.min_d, p.created_at::date)) - 7,
+           date_fin   = COALESCE(t.max_d + 7, p.created_at::date + 90)
+      FROM (SELECT p2.id, min(t2.date_limite) AS min_d, max(t2.date_limite) AS max_d
+              FROM projects p2 LEFT JOIN tasks t2 ON t2.project_id = p2.id GROUP BY p2.id) t
+     WHERE t.id = p.id`);
 });
 
 const counts = await pool.query<{ u: number; p: number; t: number; r: number; s: number }>(`

@@ -1,8 +1,3 @@
-/**
- * Tâches : RG-04 (projet obligatoire), RG-05 (affectation à un employé),
- * RG-07 (chef limité à ses projets), RG-08 (employé : statut de ses tâches
- * uniquement), RG-09 (retard), A9 (date limite non passée à la création).
- */
 import type {
   MyTasksSummaryDTO,
   Paginated,
@@ -15,14 +10,24 @@ import type {
   TaskStatus,
   TaskUpdateInput,
 } from '@gp/shared';
-import { addYearsISO, DUE_SOON_DAYS, MAX_DEADLINE_YEARS, taskCreateSchema, taskUpdateSchema, todayISO } from '@gp/shared';
+import {
+  addYearsISO,
+  DUE_SOON_DAYS,
+  MAX_DEADLINE_YEARS,
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+  taskCreateSchema,
+  taskUpdateSchema,
+  todayISO,
+} from '@gp/shared';
 import type { z } from 'zod';
 import { config } from '../../config.js';
 import { pool, withTransaction, type Queryable } from '../../db/pool.js';
-import { AppError, badRequest, forbidden, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { likePattern, taskScope } from '../../lib/scope.js';
 import type { AuthUser } from '../../middleware/auth.js';
 import { assertOwnProject } from '../projects/projects.service.js';
+import { frDate, notify } from '../notifications/notifications.service.js';
 
 type CreateData = z.output<typeof taskCreateSchema>;
 type UpdateData = z.output<typeof taskUpdateSchema>;
@@ -45,8 +50,7 @@ interface TaskRow {
   updated_at: Date;
 }
 
-/** Constante entière issue du code (jamais d'une saisie) : sûre dans le SQL. */
-const DUE_SOON_SQL = Number.isInteger(DUE_SOON_DAYS) ? DUE_SOON_DAYS : 3;
+const DUE_SOON_SQL = DUE_SOON_DAYS;
 
 const SELECT = `
   SELECT t.id, t.project_id, p.nom AS project_nom, t.titre, t.description, t.statut, t.priorite,
@@ -83,7 +87,6 @@ const SORT_COLUMNS: Record<TaskListQuery['sort'], string> = {
 
 const today = () => todayISO(config.APP_TIMEZONE);
 
-/** Construit la clause WHERE des filtres (toujours paramétrée). */
 function buildFilters(actor: AuthUser, query: TaskListQuery) {
   const params: unknown[] = [];
   const where = [taskScope(actor, 't', 'p', params)];
@@ -120,7 +123,7 @@ export async function listTasks(actor: AuthUser, query: TaskListQuery): Promise<
   );
   let total = rows[0]?.total ?? 0;
   if (rows.length === 0 && query.page > 1) {
-    // Page au-delà de la fin : on renvoie quand même le total exact.
+    // page au-delà de la fin : il faut quand même le total
     const c = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE ${where}`,
       params.slice(0, -2),
@@ -130,7 +133,6 @@ export async function listTasks(actor: AuthUser, query: TaskListQuery): Promise<
   return { items: rows.map(toDTO), total, page: query.page, pageSize: query.pageSize };
 }
 
-/** Nombre maximal de lignes d'un export, pour protéger le serveur. */
 export const EXPORT_MAX_ROWS = 5000;
 
 export async function exportTasks(actor: AuthUser, query: TaskListQuery): Promise<{ items: TaskDTO[]; truncated: boolean }> {
@@ -149,7 +151,7 @@ async function fetchTask(db: Queryable, actor: AuthUser, id: string): Promise<Ta
 
 export const getTask = (actor: AuthUser, id: string) => fetchTask(pool, actor, id);
 
-/** RG-05 : vérifie que la personne affectée existe et est un employé (message précis). */
+// RG-05 : on n'affecte une tâche qu'à un employé existant.
 async function assertAssignable(db: Queryable, assigneeId: string | null | undefined) {
   if (!assigneeId) return;
   const { rows } = await db.query<{ role: string }>('SELECT role FROM users WHERE id = $1 FOR SHARE', [assigneeId]);
@@ -163,7 +165,7 @@ async function assertAssignable(db: Queryable, assigneeId: string | null | undef
   }
 }
 
-/** A9 : date limite ni passée, ni au-delà de l'horizon autorisé (faute de frappe probable). */
+// A9 : pas de date passée, ni trop lointaine (souvent une faute de frappe sur l'année).
 function assertDeadline(dateLimite: string) {
   const t = today();
   if (dateLimite < t) {
@@ -179,7 +181,20 @@ function assertDeadline(dateLimite: string) {
   }
 }
 
-/* ------------------------------------------------------------ Historique */
+async function assertWithinProject(db: Queryable, projectId: string, dateLimite: string) {
+  const { rows } = await db.query<{ date_debut: string; date_fin: string }>(
+    'SELECT date_debut, date_fin FROM projects WHERE id = $1 FOR SHARE',
+    [projectId],
+  );
+  const p = rows[0];
+  if (!p) return;
+  if (dateLimite < p.date_debut || dateLimite > p.date_fin) {
+    const fr = (iso: string) => iso.split('-').reverse().join('/');
+    throw badRequest('La date limite est en dehors de la période du projet.', {
+      dateLimite: `Choisissez une date comprise dans la période du projet, du ${fr(p.date_debut)} au ${fr(p.date_fin)} (ou prolongez d’abord le projet).`,
+    });
+  }
+}
 
 const authorLabel = (actor: AuthUser) => `${actor.prenom} ${actor.nom}`.trim() || actor.email;
 
@@ -205,12 +220,50 @@ export async function getTaskHistory(actor: AuthUser, id: string): Promise<TaskH
   return rows.map((r) => ({ id: r.id, action: r.action, auteur: r.auteur_label, changements: r.changements, createdAt: r.created_at.toISOString() }));
 }
 
+const assignedNotification = (actor: AuthUser, t: TaskDTO) => ({
+  userId: t.assignee?.id,
+  type: 'TACHE_ASSIGNEE' as const,
+  taskId: t.id,
+  projectId: t.projectId,
+  message: `${authorLabel(actor)} vous a confié la tâche « ${t.titre} » (${t.projectNom}), à rendre le ${frDate(t.dateLimite)}.`,
+});
+
+function describeChange(c: TaskHistoryChange): string {
+  switch (c.champ) {
+    case 'dateLimite':
+      return `date limite au ${frDate(c.apres ?? '')}`;
+    case 'priorite':
+      return `priorité ${TASK_PRIORITY_LABELS[c.apres as keyof typeof TASK_PRIORITY_LABELS]?.toLowerCase() ?? ''}`;
+    case 'statut':
+      return `statut « ${TASK_STATUS_LABELS[c.apres as TaskStatus] ?? c.apres} »`;
+    case 'titre':
+      return 'titre modifié';
+    case 'description':
+      return 'description modifiée';
+    default:
+      return '';
+  }
+}
+
+// le chef est prévenu quand la dernière tâche ouverte de son projet est terminée
+async function notifyIfProjectFinished(db: Queryable, actor: AuthUser, projectId: string) {
+  const { rows } = await db.query<{ nom: string; chef_id: string; statut: string }>(
+    'SELECT nom, chef_id, statut FROM project_overview WHERE id = $1',
+    [projectId],
+  );
+  const p = rows[0];
+  if (p?.statut !== 'TERMINE') return;
+  await notify(db, actor, [
+    { userId: p.chef_id, type: 'PROJET_TERMINE', projectId, message: `Le projet « ${p.nom} » est terminé : toutes ses tâches sont terminées.` },
+  ]);
+}
+
 export async function createTask(actor: AuthUser, input: CreateData): Promise<TaskDTO> {
   assertDeadline(input.dateLimite);
   return withTransaction(async (db) => {
-    // Verrou partagé sur le projet : il ne peut pas être supprimé pendant l'ajout.
+    // le projet ne doit pas être supprimé pendant l'ajout
     await assertOwnProject(actor, input.projectId, db);
-    await db.query('SELECT 1 FROM projects WHERE id = $1 FOR SHARE', [input.projectId]);
+    await assertWithinProject(db, input.projectId, input.dateLimite);
     await assertAssignable(db, input.assigneeId);
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO tasks (project_id, titre, description, priorite, statut, date_limite, assignee_id)
@@ -224,11 +277,12 @@ export async function createTask(actor: AuthUser, input: CreateData): Promise<Ta
       { champ: 'dateLimite', avant: null, apres: input.dateLimite },
       { champ: 'assignee', avant: null, apres: await assigneeName(db, input.assigneeId) },
     ]);
-    return fetchTask(db, actor, taskId);
+    const task = await fetchTask(db, actor, taskId);
+    await notify(db, actor, [assignedNotification(actor, task)]);
+    return task;
   });
 }
 
-/** Charge la tâche avec verrou et vérifie que le chef en est responsable. */
 interface LockedTask {
   titre: string;
   description: string | null;
@@ -237,12 +291,13 @@ interface LockedTask {
   date_limite: string;
   assignee_id: string | null;
   chef_id: string;
+  project_id: string;
 }
 
 async function lockOwnTask(db: Queryable, actor: AuthUser, id: string): Promise<LockedTask> {
   if (actor.role !== 'CHEF_PROJET') throw forbidden();
   const { rows } = await db.query<LockedTask>(
-    `SELECT t.titre, t.description, t.priorite, t.statut, t.date_limite, t.assignee_id, p.chef_id
+    `SELECT t.titre, t.description, t.priorite, t.statut, t.date_limite, t.assignee_id, t.project_id, p.chef_id
        FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1 FOR UPDATE OF t`,
     [id],
   );
@@ -254,7 +309,10 @@ export async function updateTask(actor: AuthUser, id: string, input: UpdateData)
   return withTransaction(async (db) => {
     const current = await lockOwnTask(db, actor, id);
     // Une date déjà dépassée peut rester telle quelle, mais toute nouvelle date doit être future (A9).
-    if (input.dateLimite !== undefined && input.dateLimite !== current.date_limite) assertDeadline(input.dateLimite);
+    if (input.dateLimite !== undefined && input.dateLimite !== current.date_limite) {
+      assertDeadline(input.dateLimite);
+      await assertWithinProject(db, current.project_id, input.dateLimite);
+    }
     await assertAssignable(db, input.assigneeId);
     const changes: TaskHistoryChange[] = [];
     const diff = (champ: TaskHistoryChange['champ'], avant: string | null, apres: string | null | undefined) => {
@@ -268,7 +326,7 @@ export async function updateTask(actor: AuthUser, id: string, input: UpdateData)
     if (input.assigneeId !== undefined && input.assigneeId !== current.assignee_id) {
       changes.push({ champ: 'assignee', avant: await assigneeName(db, current.assignee_id), apres: await assigneeName(db, input.assigneeId) });
     }
-    // Rien n'a changé : on n'écrit rien (pas de fausse entrée d'historique).
+    // rien n'a changé : pas d'entrée vide dans l'historique
     if (changes.length === 0) return fetchTask(db, actor, id);
     const columns: Record<string, unknown> = {
       titre: input.titre,
@@ -288,28 +346,82 @@ export async function updateTask(actor: AuthUser, id: string, input: UpdateData)
     params.push(id);
     await db.query(`UPDATE tasks SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
     await recordHistory(db, actor, id, 'MODIFICATION', changes);
-    return fetchTask(db, actor, id);
+    const task = await fetchTask(db, actor, id);
+    const assigneeChanged = changes.some((c) => c.champ === 'assignee');
+    const others = changes.filter((c) => c.champ !== 'assignee').map(describeChange).filter(Boolean);
+    await notify(db, actor, [
+      ...(assigneeChanged
+        ? [
+            assignedNotification(actor, task),
+            {
+              userId: current.assignee_id,
+              type: 'TACHE_RETIREE' as const,
+              taskId: id,
+              projectId: task.projectId,
+              message: `La tâche « ${task.titre} » (${task.projectNom}) ne vous est plus confiée.`,
+            },
+          ]
+        : others.length > 0
+          ? [
+              {
+                userId: task.assignee?.id,
+                type: 'TACHE_MODIFIEE' as const,
+                taskId: id,
+                projectId: task.projectId,
+                message: `${authorLabel(actor)} a modifié votre tâche « ${task.titre} » : ${others.join(', ')}.`,
+              },
+            ]
+          : []),
+    ]);
+    if (input.statut === 'TERMINEE' && current.statut !== 'TERMINEE') await notifyIfProjectFinished(db, actor, task.projectId);
+    return task;
   });
 }
 
 export async function updateTaskStatus(actor: AuthUser, id: string, statut: TaskStatus): Promise<TaskDTO> {
   if (actor.role === 'ADMIN') throw forbidden('L’administrateur consulte les tâches mais ne les modifie pas.');
   return withTransaction(async (db) => {
-    // Lecture verrouillée avec la condition d'appartenance : pas de course possible.
+    // verrou + condition d'appartenance dans la même requête
     const condition = actor.role === 'CHEF_PROJET' ? 'project_id IN (SELECT id FROM projects WHERE chef_id = $1)' : 'assignee_id = $1';
     const cur = await db.query<{ statut: TaskStatus }>(`SELECT statut FROM tasks WHERE id = $2 AND ${condition} FOR UPDATE`, [actor.id, id]);
     if (!cur.rows[0]) throw notFound('Tâche introuvable ou inaccessible.');
     if (cur.rows[0].statut === statut) return fetchTask(db, actor, id);
     await db.query('UPDATE tasks SET statut = $1 WHERE id = $2', [statut, id]);
     await recordHistory(db, actor, id, 'STATUT', [{ champ: 'statut', avant: cur.rows[0].statut, apres: statut }]);
-    return fetchTask(db, actor, id);
+    const task = await fetchTask(db, actor, id);
+    const chef = await db.query<{ chef_id: string }>('SELECT chef_id FROM projects WHERE id = $1', [task.projectId]);
+    await notify(db, actor, [
+      {
+        // l'employé prévient son chef, le chef prévient l'employé concerné
+        userId: actor.role === 'EMPLOYE' ? chef.rows[0]?.chef_id : task.assignee?.id,
+        type: 'STATUT_CHANGE',
+        taskId: id,
+        projectId: task.projectId,
+        message: `${authorLabel(actor)} a passé « ${task.titre} » (${task.projectNom}) à « ${TASK_STATUS_LABELS[statut]} ».`,
+      },
+    ]);
+    if (statut === 'TERMINEE') await notifyIfProjectFinished(db, actor, task.projectId);
+    return task;
   });
 }
 
 export async function deleteTask(actor: AuthUser, id: string): Promise<void> {
   await withTransaction(async (db) => {
-    await lockOwnTask(db, actor, id);
+    const task = await lockOwnTask(db, actor, id);
+    // demandé par le client : une tâche en cours ne se supprime pas (comme un projet non terminé)
+    if (task.statut === 'EN_COURS') {
+      throw conflict('TASK_IN_PROGRESS', 'Cette tâche est en cours : elle ne peut pas être supprimée. Terminez-la ou remettez-la à « Non commencée » d’abord.');
+    }
     await db.query('DELETE FROM tasks WHERE id = $1', [id]);
+    const p = await db.query<{ nom: string }>('SELECT nom FROM projects WHERE id = $1', [task.project_id]);
+    await notify(db, actor, [
+      {
+        userId: task.assignee_id,
+        type: 'TACHE_SUPPRIMEE',
+        projectId: task.project_id,
+        message: `${authorLabel(actor)} a supprimé la tâche « ${task.titre} » (${p.rows[0]?.nom ?? 'projet'}) qui vous était confiée.`,
+      },
+    ]);
   });
 }
 

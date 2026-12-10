@@ -1,8 +1,3 @@
-/**
- * Schémas de validation (Zod) partagés : le frontend les utilise pour la
- * validation en temps réel, le backend pour la validation qui fait foi.
- * Les messages sont rédigés pour expliquer à l'utilisateur comment corriger.
- */
 import { z } from 'zod';
 import { TASK_PRIORITIES, TASK_STATUSES } from './enums.js';
 import { isValidISODate, normalizeLabel } from './rules.js';
@@ -20,7 +15,6 @@ export const LIMITS = {
 
 const uuid = (label: string) => z.string({ error: `${label} est obligatoire.` }).uuid(`${label} est invalide.`);
 
-/** Texte obligatoire, normalisé, borné. */
 const requiredText = (label: string, min: number, max: number) =>
   z
     .string({ error: `${label} est obligatoire.` })
@@ -33,7 +27,7 @@ const requiredText = (label: string, min: number, max: number) =>
         .max(max, `${label} ne doit pas dépasser ${max} caractères.`),
     );
 
-/** Texte libre optionnel : une chaîne vide devient null. */
+// chaîne vide → null
 const optionalDescription = z
   .union([z.string(), z.null()])
   .optional()
@@ -74,17 +68,13 @@ export const isoDateSchema = (label: string) =>
     .min(1, `${label} est obligatoire.`)
     .refine(isValidISODate, `${label} doit être une date valide (JJ/MM/AAAA).`);
 
-/* ------------------------------------------------------------------ Auth */
-
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string({ error: 'Le mot de passe est obligatoire.' }).min(1, 'Le mot de passe est obligatoire.').max(200),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-/* ----------------------------------------------------------- Utilisateurs */
-
-/** L'interface ne crée que des chefs de projet et des employés (décision A11). */
+// A11 : pas de création d'administrateur depuis l'interface
 export const MANAGEABLE_ROLES = ['CHEF_PROJET', 'EMPLOYE'] as const;
 const manageableRole = z.enum(MANAGEABLE_ROLES, { error: 'Choisissez le rôle : Chef de projet ou Employé.' });
 
@@ -115,25 +105,33 @@ export const userListQuerySchema = z.object({
   role: z.enum(['ADMIN', 'CHEF_PROJET', 'EMPLOYE']).optional(),
 });
 
-/* ---------------------------------------------------------------- Projets */
+const DATE_ORDER_MESSAGE = 'La date de fin doit être postérieure ou égale à la date de début.';
 
-export const projectCreateSchema = z.object({
-  nom: requiredText('Le nom du projet', LIMITS.projectName.min, LIMITS.projectName.max),
-  description: optionalDescription,
-});
+export const projectCreateSchema = z
+  .object({
+    nom: requiredText('Le nom du projet', LIMITS.projectName.min, LIMITS.projectName.max),
+    description: optionalDescription,
+    dateDebut: isoDateSchema('La date de début'),
+    dateFin: isoDateSchema('La date de fin'),
+  })
+  .refine((v) => !isValidISODate(v.dateDebut) || !isValidISODate(v.dateFin) || v.dateFin >= v.dateDebut, {
+    message: DATE_ORDER_MESSAGE,
+    path: ['dateFin'],
+  });
 export type ProjectCreateInput = z.infer<typeof projectCreateSchema>;
 
 export const projectUpdateSchema = z
   .object({
     nom: requiredText('Le nom du projet', LIMITS.projectName.min, LIMITS.projectName.max),
     description: optionalDescription,
+    dateDebut: isoDateSchema('La date de début'),
+    dateFin: isoDateSchema('La date de fin'),
   })
   .partial()
   .strict()
-  .refine((v) => Object.keys(v).length > 0, { message: 'Aucune modification à enregistrer.' });
+  .refine((v) => Object.keys(v).length > 0, { message: 'Aucune modification à enregistrer.' })
+  .refine((v) => !v.dateDebut || !v.dateFin || v.dateFin >= v.dateDebut, { message: DATE_ORDER_MESSAGE, path: ['dateFin'] });
 export type ProjectUpdateInput = z.infer<typeof projectUpdateSchema>;
-
-/* ----------------------------------------------------------------- Tâches */
 
 const taskStatus = z.enum(TASK_STATUSES, { error: 'Choisissez un statut : Non commencée, En cours ou Terminée.' });
 const taskPriority = z.enum(TASK_PRIORITIES, { error: 'Choisissez une priorité : Faible, Moyenne ou Haute.' });
@@ -147,11 +145,17 @@ export const taskCreateSchema = z.object({
   titre: requiredText('Le titre', LIMITS.taskTitle.min, LIMITS.taskTitle.max),
   description: optionalDescription,
   priorite: taskPriority.default('MOYENNE'),
-  statut: taskStatus.default('NON_COMMENCEE'),
+  // une tâche commence toujours « Non commencée » : le statut évolue ensuite
+  statut: z
+    .literal('NON_COMMENCEE', { error: 'Une nouvelle tâche est toujours créée avec le statut « Non commencée ».' })
+    .default('NON_COMMENCEE'),
   dateLimite: isoDateSchema('La date limite'),
   assigneeId: optionalAssignee,
 });
 export type TaskCreateInput = z.input<typeof taskCreateSchema>;
+
+// formulaire de l'interface : en modification le statut est libre
+export const taskFormSchema = taskCreateSchema.extend({ statut: taskStatus });
 
 export const taskUpdateSchema = z
   .object({
@@ -171,7 +175,6 @@ export const taskStatusUpdateSchema = z.object({ statut: taskStatus }).strict();
 
 export const TASK_SORT_FIELDS = ['dateLimite', 'priorite', 'statut', 'titre', 'createdAt'] as const;
 
-/** Paramètres de recherche et de filtrage (chaînes d'URL converties). */
 export const taskListQuerySchema = z
   .object({
     q: z.string().trim().max(LIMITS.search.max, 'La recherche est trop longue.').optional(),

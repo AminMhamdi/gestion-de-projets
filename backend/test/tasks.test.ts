@@ -103,6 +103,15 @@ describe('modification par le chef', () => {
   });
 });
 
+describe('statut initial', () => {
+  it('une tâche est toujours créée « Non commencée »', async () => {
+    const { chef, project } = await setup();
+    const res = await chef.agent.post('/api/tasks').send({ projectId: project, titre: 'Déjà finie', dateLimite: dateOffset(5), statut: 'TERMINEE' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields.statut).toMatch(/Non commencée/);
+  });
+});
+
 describe('statut par l’employé (RG-08)', () => {
   it('l’employé change le statut de sa tâche', async () => {
     const { emp, project } = await setup();
@@ -153,6 +162,23 @@ describe('suppression', () => {
     const t = await insertTask(project);
     expect((await chef.agent.delete(`/api/tasks/${t}`)).status).toBe(204);
     expect((await chef.agent.delete(`/api/tasks/${t}`)).status).toBe(404);
+  });
+  it('une tâche en cours ne peut pas être supprimée, une tâche terminée oui', async () => {
+    const { chef, project } = await setup();
+    const enCours = await insertTask(project, { statut: 'EN_COURS' });
+    const res = await chef.agent.delete(`/api/tasks/${enCours}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('TASK_IN_PROGRESS');
+    expect((await pool.query('SELECT 1 FROM tasks WHERE id = $1', [enCours])).rowCount).toBe(1);
+    const terminee = await insertTask(project, { statut: 'TERMINEE' });
+    expect((await chef.agent.delete(`/api/tasks/${terminee}`)).status).toBe(204);
+  });
+  it('suppression et passage « En cours » simultanés : jamais de tâche en cours supprimée', async () => {
+    const { chef, project } = await setup();
+    const t = await insertTask(project);
+    await Promise.all([chef.agent.delete(`/api/tasks/${t}`), chef.agent.patch(`/api/tasks/${t}/status`).send({ statut: 'EN_COURS' })]);
+    const { rows } = await pool.query('SELECT statut FROM tasks WHERE id = $1', [t]);
+    expect(rows.length === 0 || rows[0].statut === 'EN_COURS').toBe(true);
   });
 });
 

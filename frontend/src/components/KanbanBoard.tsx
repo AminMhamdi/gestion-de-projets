@@ -1,8 +1,3 @@
-/**
- * Vue Kanban : une colonne par statut. Glisser une carte dans une autre colonne
- * change le statut (mêmes droits et mêmes règles que la liste : l'API revérifie).
- * Alternative clavier : le menu « Statut » de chaque carte.
- */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, m } from 'framer-motion';
@@ -78,7 +73,6 @@ function KanbanCard({ task, onHistory, draggingId, setDraggingId }: { task: Task
   );
 }
 
-/** Colonne : reçoit les cartes déposées et applique le changement de statut. */
 function Column({ status, tasks, all, onHistory, draggingId, setDraggingId, onDropTask }: {
   onDropTask: (id: string) => void;
   status: TaskStatus;

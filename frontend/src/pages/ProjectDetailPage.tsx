@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Pencil, Plus, Trash2 } from 'lucide-react';
+import { canDeleteProject } from '@gp/shared';
 import { ApiError, errorMessage } from '../api/client';
 import { projectApi, useMutate, useProject, useTasks } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
@@ -9,6 +10,7 @@ import { ConfirmDialog } from '../components/Modal';
 import { TaskList, type SortField } from '../components/TaskList';
 import { Badge, Button, Card, PageHeader, Progress } from '../components/ui';
 import { ProjectFormModal } from '../forms/ProjectForm';
+import { DeleteProjectMessage, ProjectPeriod } from './ProjectsPage';
 import { TaskFormModal } from '../forms/TaskForm';
 import { fullName, plural, PROJECT_STATUS_LABELS, projectStatusTone } from '../lib/format';
 
@@ -51,7 +53,8 @@ export function ProjectDetailPage() {
 
   const p = project.data;
   const isOwner = user?.role === 'CHEF_PROJET' && p.chef.id === user.id;
-  const hasTasks = p.totalTaches > 0;
+  const blocked = !canDeleteProject(p);
+  const openTasks = p.totalTaches - p.tachesTerminees;
 
   return (
     <>
@@ -64,6 +67,7 @@ export function ProjectDetailPage() {
               {PROJECT_STATUS_LABELS[p.statut]}
             </Badge>
             <span>Chef de projet : {fullName(p.chef)}</span>
+            <ProjectPeriod p={p} />
           </span>
         }
         actions={
@@ -74,9 +78,8 @@ export function ProjectDetailPage() {
               </Button>
               <Button
                 onClick={() => setDeleting(true)}
-                disabled={hasTasks}
-                title={hasTasks ? 'Supprimez d’abord toutes les tâches du projet.' : undefined}
-                aria-describedby={hasTasks ? 'delete-help' : undefined}
+                disabled={blocked}
+                aria-describedby={blocked ? 'delete-help' : undefined}
               >
                 <Trash2 size={15} aria-hidden /> Supprimer
               </Button>
@@ -84,9 +87,9 @@ export function ProjectDetailPage() {
           ) : null
         }
       />
-      {isOwner && hasTasks ? (
+      {isOwner && blocked ? (
         <p id="delete-help" className="xsmall muted" style={{ marginTop: -16, marginBottom: 16 }}>
-          La suppression n’est possible que pour un projet sans tâche ({plural(p.totalTaches, 'tâche', 'tâches')} actuellement).
+          Suppression possible seulement quand le projet est terminé ({plural(openTasks, 'tâche non terminée', 'tâches non terminées')}).
         </p>
       ) : null}
 
@@ -177,7 +180,7 @@ export function ProjectDetailPage() {
           title="Supprimer le projet ?"
           danger
           typeToConfirm={p.nom}
-          message={<>Le projet <strong>« {p.nom} »</strong> sera supprimé définitivement.</>}
+          message={<DeleteProjectMessage p={p} />}
           confirmLabel="Supprimer le projet"
           onClose={() => setDeleting(false)}
           onConfirm={async () => {

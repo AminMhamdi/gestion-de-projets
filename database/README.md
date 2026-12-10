@@ -2,7 +2,7 @@
 
 | Fichier | Contenu |
 | --- | --- |
-| `schema.sql` | Script SQL complet de création (types, tables, contraintes, triggers, vue). Copie de `backend/migrations/001_initial_schema.sql`. |
+| `schema.sql` | Script SQL complet de création (types, tables, contraintes, triggers, vue). Concaténation des migrations `backend/migrations/001` à `004` (schéma initial, historique des tâches, dates des projets, notifications). |
 | `seed-demo.sql` | Jeu de données de **test** (comptes `@demo.local`). Ne jamais charger en production. |
 
 En pratique, utilisez plutôt les commandes de l'application, qui tiennent un historique des migrations :

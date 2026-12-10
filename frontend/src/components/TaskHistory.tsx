@@ -1,4 +1,3 @@
-/** Fenêtre « Historique » d'une tâche : qui a changé quoi, et quand. */
 import { m } from 'framer-motion';
 import { History, PencilLine, PlusCircle, RefreshCw } from 'lucide-react';
 import type { TaskDTO, TaskHistoryChange, TaskHistoryEntryDTO, TaskPriority, TaskStatus } from '@gp/shared';

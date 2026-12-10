@@ -1,8 +1,4 @@
-/**
- * Liste de tâches réutilisable (page Tâches, Mes tâches, fiche projet).
- * Les actions proposées dépendent du rôle ; l'API revérifie chaque action.
- */
-import { memo, useState, type Dispatch, type SetStateAction } from 'react';
+import { memo, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, History, ListTodo, Pencil, Trash2 } from 'lucide-react';
 import { TASK_STATUSES, type Paginated, type TaskDTO, type TaskStatus } from '@gp/shared';
@@ -30,13 +26,13 @@ interface Props {
   empty: { title: string; text?: string; action?: React.ReactNode };
 }
 
-/** L'utilisateur courant peut-il changer le statut de cette tâche ? (l'API revérifie) */
+// affichage seulement, l'API refait la vérification
 export function useCanSetStatus() {
   const { user } = useAuth();
   return (t: TaskDTO) => user?.role === 'CHEF_PROJET' || (user?.role === 'EMPLOYE' && t.assignee?.id === user.id);
 }
 
-/** Changement de statut avec confirmation pour rouvrir une tâche terminée (A8). */
+// A8 : rouvrir une tâche terminée demande confirmation
 export function useStatusChange(task: TaskDTO) {
   const toast = useToast();
   const mutation = useMutate(taskApi.setStatus);
@@ -74,7 +70,6 @@ export function useStatusChange(task: TaskDTO) {
   return { request, dialog, pending: mutation.isPending };
 }
 
-/** Échéance : date, et badge « En retard » ou « Échéance proche ». */
 export function DeadlineBadge({ task }: { task: TaskDTO }) {
   if (task.enRetard) return <Badge tone="danger">En retard</Badge>;
   if (task.echeanceProche) return <Badge tone="warning">Échéance proche</Badge>;
@@ -122,7 +117,7 @@ function DueDate({ task }: { task: TaskDTO }) {
 
 type SortProp = Props['sort'];
 
-/** En-tête triable (défini hors du rendu : il garde le focus après un clic). */
+// défini hors de TaskList, sinon le bouton perd le focus à chaque tri
 function SortHeader({ sort, field, children }: { sort: SortProp; field: SortField; children: React.ReactNode }) {
   if (!sort) return <>{children}</>;
   const active = sort.field === field;
@@ -145,7 +140,7 @@ interface RowProps {
   onDelete: Dispatch<SetStateAction<TaskDTO | null>>;
 }
 
-/** Une ligne mémorisée : ouvrir une fenêtre ou changer une autre ligne ne la redessine pas. */
+// memo : évite de redessiner toutes les lignes quand une seule change
 const TaskRow = memo(function TaskRow({ t, showProject, showAssignee, canEdit, isChef, onHistory, onEdit, onDelete }: RowProps) {
   return (
     <tr>
@@ -189,7 +184,16 @@ const TaskRow = memo(function TaskRow({ t, showProject, showAssignee, canEdit, i
               <Button variant="ghost" icon size="sm" onClick={() => onEdit(t)} aria-label={`Modifier ${t.titre}`} title="Modifier">
                 <Pencil size={15} />
               </Button>
-              <Button variant="ghost" icon size="sm" className="btn--ghost-danger" onClick={() => onDelete(t)} aria-label={`Supprimer ${t.titre}`} title="Supprimer">
+              <Button
+                variant="ghost"
+                icon
+                size="sm"
+                className="btn--ghost-danger"
+                onClick={() => onDelete(t)}
+                disabled={t.statut === 'EN_COURS'}
+                aria-label={`Supprimer ${t.titre}`}
+                title={t.statut === 'EN_COURS' ? 'Suppression impossible : la tâche est en cours.' : 'Supprimer'}
+              >
                 <Trash2 size={15} />
               </Button>
             </>
@@ -209,14 +213,22 @@ export function TaskList({ data, isPending, isError, error, refetch, showProject
   const remove = useMutate(taskApi.remove);
   const canSetStatus = useCanSetStatus();
 
+  // Page vidée (dernière tâche supprimée, lien trop ancien) : on revient à la dernière page existante.
+  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const pageIsPastEnd = !!data && data.items.length === 0 && data.total > 0 && data.page > lastPage;
+  useEffect(() => {
+    if (pageIsPastEnd && onPage) onPage(lastPage);
+  }, [pageIsPastEnd, lastPage, onPage]);
+
   if (isPending && !data) return <LoadingRows />;
   if (isError) return <ErrorState message={errorMessage(error)} onRetry={refetch} />;
+  if (pageIsPastEnd && onPage) return <LoadingRows />;
   if (!data || data.items.length === 0) return <EmptyState icon={<ListTodo size={26} />} {...empty} />;
 
   const isChef = user?.role === 'CHEF_PROJET';
   // Pour un employé, la colonne « Assignée à » répéterait toujours son propre nom.
   const showAssignee = user?.role !== 'EMPLOYE';
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const pages = lastPage;
 
   return (
     <>

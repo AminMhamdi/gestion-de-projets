@@ -1,7 +1,3 @@
-/**
- * Recherche rapide (Ctrl+K ou ⌘K) : pages, projets et tâches du périmètre de
- * l'utilisateur. Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer.
- */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';

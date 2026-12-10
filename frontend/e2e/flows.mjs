@@ -56,6 +56,14 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByRole('button', { name: 'Créer le projet' }).click();
     await page.getByText('Le nom du projet est obligatoire.').waitFor();
     await page.getByLabel('Nom du projet').fill(projectName);
+    // Période du projet : fin avant le début refusée, puis période correcte.
+    const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+    await page.getByLabel('Date de début').fill(iso(10));
+    await page.getByLabel('Date de fin').fill(iso(5));
+    await page.getByRole('button', { name: 'Créer le projet' }).click();
+    await page.getByText('La date de fin doit être postérieure ou égale à la date de début.').waitFor();
+    await page.getByLabel('Date de début').fill(iso(0));
+    await page.getByLabel('Date de fin').fill(iso(60));
     await page.getByRole('button', { name: 'Créer le projet' }).click();
     await toast(page, 'créé');
   });
@@ -85,10 +93,11 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByRole('button', { name: 'Créer la tâche' }).click();
     await page.getByText('La date limite ne peut pas être dans le passé', { exact: false }).waitFor();
   });
-  await step('Chef : date limite au-delà de 5 ans refusée côté interface', async () => {
-    await page.getByLabel('Date limite').fill('2099-01-01');
+  await step('Chef : date limite hors de la période du projet refusée', async () => {
+    const d = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+    await page.getByLabel('Date limite').fill(d);
     await page.getByRole('button', { name: 'Créer la tâche' }).click();
-    await page.getByText('Vérifiez l\'année', { exact: false }).waitFor();
+    await page.getByText('Choisissez une date comprise dans la période du projet', { exact: false }).first().waitFor();
   });
   await step('Chef : création de tâche assignée', async () => {
     const d = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
@@ -109,7 +118,7 @@ const taskTitle = `Tâche E2E ${stamp}`;
     await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
     await page.getByRole('dialog').waitFor({ state: 'detached' });
   });
-  await step('Chef : suppression du projet désactivée tant qu’il a des tâches', async () => {
+  await step('Chef : suppression du projet désactivée tant qu’une tâche n’est pas terminée', async () => {
     assert.equal(await page.getByRole('button', { name: 'Supprimer', exact: true }).isDisabled(), true);
   });
   await ctx.close();
@@ -202,15 +211,19 @@ const taskTitle = `Tâche E2E ${stamp}`;
 }
 {
   const { ctx, page } = await login('chef1@demo.local');
-  await step('Chef : supprime la tâche puis le projet vide (confirmation par le nom)', async () => {
+  await step('Chef : termine la dernière tâche puis supprime le projet terminé (confirmation par le nom)', async () => {
     await page.goto(base + '/projets');
     await page.getByRole('link', { name: new RegExp(projectName) }).click();
-    await page.getByRole('button', { name: `Supprimer ${taskTitle}` }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
-    await toast(page, 'Tâche supprimée');
+    const sel = page.getByLabel(`Statut de la tâche ${taskTitle}`).first();
+    await sel.waitFor();
+    if ((await sel.inputValue()) !== 'TERMINEE') {
+      await sel.selectOption('TERMINEE');
+      await toast(page, 'terminée');
+    }
     const del = page.getByRole('button', { name: 'Supprimer', exact: true });
     await page.waitForFunction(() => !document.querySelector('.page-header button[disabled]'));
     await del.click();
+    await page.getByText(/avec sa tâche terminée/).waitFor();
     await page.getByLabel(/Pour confirmer/).fill(projectName);
     await page.getByRole('button', { name: 'Supprimer le projet' }).click();
     await page.waitForURL(/\/projets$/);

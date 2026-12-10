@@ -1,18 +1,14 @@
-/**
- * Calendrier des dates limites : vue mensuelle des tâches du périmètre de
- * l'utilisateur (mêmes droits que la liste des tâches).
- */
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, m as motionEl } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { TaskDTO } from '@gp/shared';
+import { TASK_PRIORITIES, TASK_STATUSES, type TaskDTO } from '@gp/shared';
 import { errorMessage } from '../api/client';
-import { useProjects, useTasks } from '../api/hooks';
+import { useEmployees, useProjects, useTasks } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorState, Skeleton } from '../components/Feedback';
 import { Button, PageHeader } from '../components/ui';
-import { TASK_STATUS_LABELS, todayLocal } from '../lib/format';
+import { fullName, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, todayLocal } from '../lib/format';
 
 const WEEKDAYS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -20,7 +16,6 @@ const LIMIT = 100;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Les 6 semaines affichées pour un mois (du lundi au dimanche). */
 function monthGrid(year: number, month: number): string[] {
   const first = new Date(Date.UTC(year, month, 1));
   const offset = (first.getUTCDay() + 6) % 7; // lundi = 0
@@ -53,10 +48,33 @@ export function CalendarPage() {
   const { y, m } = parseMonth(params.get('mois'));
   const [direction, setDirection] = useState(0);
   const projectId = params.get('projectId') ?? '';
+  const statut = params.get('statut') ?? '';
+  const priorite = params.get('priorite') ?? '';
+  const assigneeId = params.get('assigneeId') ?? '';
+  const overdue = params.get('overdue') === 'true';
   const projects = useProjects();
+  const isEmployee = user?.role === 'EMPLOYE';
+  const employees = useEmployees(!isEmployee);
+  const setFilter = (k: string, v: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, v);
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
 
   const days = useMemo(() => monthGrid(y, m), [y, m]);
-  const tasks = useTasks({ dateFrom: days[0], dateTo: days[41], projectId: projectId || undefined, sort: 'dateLimite', order: 'asc', pageSize: LIMIT });
+  const tasks = useTasks({
+    dateFrom: days[0],
+    dateTo: days[41],
+    projectId: projectId || undefined,
+    statut: statut || undefined,
+    priorite: priorite || undefined,
+    assigneeId: assigneeId || undefined,
+    overdue: overdue ? 'true' : undefined,
+    sort: 'dateLimite',
+    order: 'asc',
+    pageSize: LIMIT,
+  });
   const byDay = useMemo(() => {
     const map = new Map<string, TaskDTO[]>();
     for (const t of tasks.data?.items ?? []) map.set(t.dateLimite, [...(map.get(t.dateLimite) ?? []), t]);
@@ -86,19 +104,8 @@ export function CalendarPage() {
         title="Calendrier"
         subtitle={user?.role === 'EMPLOYE' ? 'Les dates limites de vos tâches.' : 'Les dates limites des tâches de votre périmètre.'}
         actions={
-          <div className="row">
-            <select
-              className="select"
-              aria-label="Filtrer par projet"
-              value={projectId}
-              style={{ minWidth: 220 }}
-              onChange={(e) => {
-                const next = new URLSearchParams(params);
-                if (e.target.value) next.set('projectId', e.target.value);
-                else next.delete('projectId');
-                setParams(next, { replace: true });
-              }}
-            >
+          <div className="row cal-filters">
+            <select className="select" aria-label="Filtrer par projet" value={projectId} style={{ minWidth: 200 }} onChange={(e) => setFilter('projectId', e.target.value)}>
               <option value="">Tous les projets</option>
               {(projects.data ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -106,6 +113,37 @@ export function CalendarPage() {
                 </option>
               ))}
             </select>
+            <select className="select" aria-label="Filtrer par statut" value={statut} onChange={(e) => setFilter('statut', e.target.value)}>
+              <option value="">Tous les statuts</option>
+              {TASK_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {TASK_STATUS_LABELS[st]}
+                </option>
+              ))}
+            </select>
+            <select className="select" aria-label="Filtrer par priorité" value={priorite} onChange={(e) => setFilter('priorite', e.target.value)}>
+              <option value="">Toutes priorités</option>
+              {TASK_PRIORITIES.map((pr) => (
+                <option key={pr} value={pr}>
+                  {TASK_PRIORITY_LABELS[pr]}
+                </option>
+              ))}
+            </select>
+            {!isEmployee ? (
+              <select className="select" aria-label="Filtrer par membre" value={assigneeId} onChange={(e) => setFilter('assigneeId', e.target.value)}>
+                <option value="">Tous les membres</option>
+                <option value="none">Non assignées</option>
+                {(employees.data ?? []).map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {fullName(e)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <label className="check">
+              <input type="checkbox" checked={overdue} onChange={(e) => setFilter('overdue', e.target.checked ? 'true' : '')} />
+              En retard
+            </label>
           </div>
         }
       />

@@ -1,4 +1,3 @@
-/** Animations douces (framer-motion), désactivées si l'utilisateur réduit les animations. */
 import { animate, m, useReducedMotion, type HTMLMotionProps } from 'framer-motion';
 import { forwardRef, useEffect, useRef } from 'react';
 
@@ -17,8 +16,8 @@ export function FadeIn({ children, delay = 0 }: { children: React.ReactNode; del
   );
 }
 
-/** Nombre qui défile jusqu'à sa valeur (la valeur exacte est toujours annoncée aux lecteurs d'écran). */
-// Le texte est mis à jour directement dans le DOM : aucun rendu React à chaque image.
+// les lecteurs d'écran lisent directement la valeur finale
+// mise à jour directe du DOM pour éviter un rendu React par image
 export function CountUp({ value, duration = 0.9 }: { value: number; duration?: number }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLSpanElement>(null);

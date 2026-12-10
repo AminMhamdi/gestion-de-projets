@@ -1,4 +1,3 @@
-/** Échéances proches, bornes de date, historique, export CSV, charge par employé. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addYearsISO } from '@gp/shared';
 import { createUser, dateOffset, insertProject, insertTask, loginAs, pool, resetDb } from './helpers.js';

@@ -1,4 +1,3 @@
-/** Assemblage de l'application Express (sans écoute réseau : testable). */
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type RequestHandler } from 'express';
@@ -17,9 +16,10 @@ import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { projectsRouter } from './modules/projects/projects.routes.js';
 import { tasksRouter } from './modules/tasks/tasks.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { rejectControlChars } from './middleware/controlChars.js';
 
-/** Les requêtes d'écriture doivent être en JSON (bloque les formulaires inter-sites). */
+// JSON obligatoire en écriture : un formulaire HTML d'un autre site ne passe pas
 const requireJson: RequestHandler = (req, _res, next) => {
   const hasBody = ['POST', 'PATCH', 'PUT'].includes(req.method) && req.headers['content-length'] !== '0';
   if (hasBody && req.headers['content-type'] && !req.is('application/json')) {
@@ -82,6 +82,7 @@ export function createApp() {
   app.use('/api/projects', projectsRouter);
   app.use('/api/tasks', tasksRouter);
   app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/notifications', notificationsRouter);
 
   // En production, l'API sert aussi l'interface compilée (même origine, cookies simples).
   if (config.WEB_DIST_DIR) {

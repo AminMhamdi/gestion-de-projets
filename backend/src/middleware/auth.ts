@@ -1,8 +1,3 @@
-/**
- * Authentification et contrôle des rôles. L'utilisateur est relu en base à
- * chaque requête : un compte supprimé, un rôle modifié ou un mot de passe
- * réinitialisé coupent immédiatement les sessions existantes.
- */
 import type { NextFunction, Request, Response } from 'express';
 import type { Role } from '@gp/shared';
 import { pool } from '../db/pool.js';
@@ -46,7 +41,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   next();
 }
 
-/** Autorise uniquement les rôles listés. */
 export function requireRole(...roles: Role[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) throw unauthorized();
@@ -55,7 +49,6 @@ export function requireRole(...roles: Role[]) {
   };
 }
 
-/** Utilisateur courant (après requireAuth). */
 export function currentUser(req: Request): AuthUser {
   if (!req.user) throw unauthorized();
   return req.user;

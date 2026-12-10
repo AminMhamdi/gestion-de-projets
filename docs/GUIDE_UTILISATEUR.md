@@ -31,6 +31,11 @@ Ce guide explique comment utiliser la plateforme selon votre rôle : **Administr
 - **Recherche rapide** : touche **Ctrl+K** (ou le champ « Rechercher » en haut de la barre latérale) pour ouvrir une page, un projet ou une tâche au clavier.
 - **Calendrier** : les tâches placées à leur date limite, mois par mois, filtrables par projet.
 - **Tâches** : boutons **Liste** / **Kanban** (en Kanban, glissez une carte dans une autre colonne pour changer son statut), bouton **Exporter** (fichier CSV des tâches filtrées, ouvrable dans Excel), **Enregistrer ce filtre** pour retrouver une combinaison de filtres en un clic.
+- **Notifications** : la cloche en haut de la barre latérale affiche le nombre de notifications non lues. Cliquez dessus pour ouvrir la liste : un clic sur une notification la marque comme lue et ouvre la page concernée ; **Tout marquer comme lu** vide le compteur. Une petite alerte apparaît aussi quand une notification arrive pendant que vous travaillez (la liste est relevée toutes les 30 secondes). Selon votre rôle, vous êtes prévenu :
+  - *Administrateur* : création et suppression d'un projet ;
+  - *Chef de projet* : changement de statut d'une tâche par un employé, projet terminé, tâche de vos projets à échéance proche ou en retard, fin de projet dans les 7 jours ou dépassée, tâche restée sans responsable après la suppression d'un compte ;
+  - *Employé* : tâche qui vous est confiée, retirée, modifiée ou supprimée, changement de statut fait par le chef, rappel d'échéance proche et de retard.
+  Les rappels ne sont envoyés qu'une fois par tâche et par date ; ils disparaissent d'eux-mêmes si la tâche est terminée entre-temps. Les notifications lues sont effacées au bout de 30 jours.
 - **Historique** : l'icône horloge d'une tâche montre qui a changé quoi et quand.
 - Les actions irréversibles (suppression) demandent toujours une confirmation.
 - Les formulaires vous préviennent **pendant la saisie** : nom de projet, titre de tâche ou e-mail déjà pris, date limite hors des bornes (aujourd'hui à 5 ans). Le bouton d'envoi reste désactivé tant que le problème n'est pas corrigé. Si vous fermez un formulaire modifié, une confirmation vous évite de perdre votre saisie.
@@ -70,8 +75,18 @@ Mêmes indicateurs que l'administrateur, limités à vos projets. Le bouton **No
 ![Projets](captures/projets-chef-sombre.png)
 
 - **Filtrer** par statut (Tous, Non commencé, En cours, Terminé) et **rechercher** par nom.
-- **Créer** : **Nouveau projet**, puis un nom (3 à 100 caractères, **unique** dans toute la plateforme) et une description facultative.
+- **Créer** : **Nouveau projet**, puis un nom (3 à 100 caractères, **unique** dans toute la plateforme), une **date de début** (aujourd'hui ou une date future) et une **date de fin** (obligatoires) et une description facultative. Les dates limites des tâches doivent tomber dans cette période.
+- **Supprimer** : icône corbeille sur la carte (au survol) ou bouton **Supprimer** de la fiche. Possible uniquement pour un projet **vide ou terminé** (toutes ses tâches terminées) ; ses tâches terminées sont supprimées avec lui. Une confirmation par le nom du projet est demandée.
+- Chaque chef de projet ne voit et ne gère **que ses propres projets**.
 - Cliquez sur une carte pour ouvrir la **fiche du projet**.
+
+### Filtrer les projets (tous les rôles)
+
+En haut de la page **Projets** : recherche par nom, statut (boutons en haut à droite), chef de projet (administrateur et employé), tranche d'avancement, période d'activité (« Actif du … au … » : projets en cours au moins un jour dans cet intervalle) et tri (nom, date de fin la plus proche, avancement, nombre de retards, création récente).
+
+Les **vues rapides** répondent aux questions courantes, avec le nombre de projets concernés : *À surveiller* (retards, fin dépassée ou dans les 7 jours), *Avec des retards*, *Fin dépassée*, *Fin dans 30 jours*, *Presque terminés* (au moins 75 %), *Sans tâche*. Les filtres restent dans l'adresse de la page et peuvent être **enregistrés** comme sur la page Tâches. **Réinitialiser** les efface tous.
+
+Les pages **Utilisateurs** (rôle avec nombre de comptes, tri) et **Calendrier** (projet, statut, priorité, membre, en retard) ont aussi leurs filtres, gardés dans l'adresse.
 
 ### Fiche d'un projet
 
@@ -79,9 +94,9 @@ Mêmes indicateurs que l'administrateur, limités à vos projets. Le bouton **No
 
 - Avancement, nombre de tâches terminées, en cours, non commencées et en retard.
 - **Modifier** le nom ou la description.
-- **Supprimer** : possible uniquement si le projet n'a **aucune tâche**. Sinon le bouton est désactivé et indique qu'il faut d'abord supprimer les tâches. Pour confirmer, recopiez le nom du projet.
-- **Nouvelle tâche** : titre (unique dans le projet), description, priorité (Basse, Moyenne, Haute), date limite (obligatoire, pas dans le passé) et employé assigné (facultatif).
-- Dans la liste des tâches : changer le statut, modifier ou supprimer une tâche. Rouvrir une tâche terminée demande une confirmation.
+- **Supprimer** : possible uniquement si le projet est **vide ou terminé**. Tant qu'une tâche est en cours ou non commencée, le bouton est désactivé et indique combien de tâches restent à terminer. Pour confirmer, recopiez le nom du projet.
+- **Nouvelle tâche** : titre (unique dans le projet), description, priorité (Basse, Moyenne, Haute), date limite (obligatoire, pas dans le passé) et employé assigné (facultatif). Une nouvelle tâche commence toujours au statut **Non commencée**.
+- Dans la liste des tâches : changer le statut, modifier ou supprimer une tâche (une tâche **en cours** ne peut pas être supprimée). Rouvrir une tâche terminée demande une confirmation.
 
 ### Tâches (toutes vos tâches)
 
@@ -112,11 +127,13 @@ La page **Projets** liste les projets auxquels vous participez, avec leur statut
 | Message | Signification |
 | --- | --- |
 | « Un projet s'appelle déjà … » / « Un projet porte déjà ce nom. » | Choisissez un autre nom de projet (majuscules et espaces ne comptent pas). |
+| « Choisissez une date comprise dans la période du projet… » | La date limite d'une tâche doit tomber entre la date de début et la date de fin du projet. Prolongez le projet si besoin. |
+| « La période ne couvre plus toutes les tâches du projet » | Vous raccourcissez un projet alors qu'une tâche a une date limite en dehors : modifiez d'abord cette tâche. |
 | « Vérifiez l'année : la date limite doit être au plus tard le … » | La date est à plus de 5 ans : probablement une faute de frappe sur l'année. |
 | « Une tâche ne peut pas être à la fois en retard et à échéance proche » | Ne cochez qu'un de ces deux filtres. |
 | « Trop de tentatives sur ce compte » | Attendez 15 minutes ou demandez à l'administrateur de réinitialiser le mot de passe. |
 | « Modifications non enregistrées » | Continuez la saisie puis enregistrez, ou abandonnez les modifications. |
-| « Ce projet contient N tâches… » | Supprimez les tâches avant le projet. |
+| « Ce projet n’est pas terminé… » | Terminez (ou supprimez) les tâches restantes avant de supprimer le projet. |
 | « Ce projet contient déjà une tâche … » | Choisissez un titre plus précis (étape, livrable, version). |
 | Suppression d'un employé impossible | Il a au moins une tâche « En cours ». Changez d'abord le statut de ces tâches. |
 | « Projet introuvable ou inaccessible. » | Le projet a été supprimé, ou il ne fait pas partie de vos projets. |

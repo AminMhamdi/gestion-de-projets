@@ -1,7 +1,3 @@
-/**
- * Gestion des comptes (administrateur uniquement, §4 du CdC).
- * Règles : RG-06 (pas de suppression avec tâches en cours), A3, A4, A11.
- */
 import type { EmployeeOptionDTO, UserCreateInput, UserDeletionCheckDTO, UserDTO, UserUpdateInput } from '@gp/shared';
 import type { z } from 'zod';
 import type { userListQuerySchema } from '@gp/shared';
@@ -31,7 +27,6 @@ export async function listUsers(query: ListQuery): Promise<UserDTO[]> {
   return rows.map(toUserDTO);
 }
 
-/** Liste minimale des employés (affectation et filtres par membre). */
 export async function listEmployees(): Promise<EmployeeOptionDTO[]> {
   const { rows } = await pool.query<EmployeeOptionDTO>(
     `SELECT id, prenom, nom FROM users WHERE role = 'EMPLOYE' ORDER BY nom, prenom`,
@@ -135,10 +130,8 @@ export async function deletionCheck(id: string): Promise<UserDeletionCheckDTO> {
   return computeDeletionCheck(pool, user, false);
 }
 
-/**
- * Suppression transactionnelle : verrou sur le compte et ses tâches pour qu'aucune
- * tâche ne passe « En cours » entre la vérification et la suppression.
- */
+// Suppression transactionnelle : verrou sur le compte et ses tâches pour qu'aucune
+// tâche ne passe « En cours » entre la vérification et la suppression.
 export async function deleteUser(id: string, actorId: string): Promise<{ tachesDesaffectees: number }> {
   if (id === actorId) throw forbidden('Vous ne pouvez pas supprimer votre propre compte.');
   return withTransaction(async (db) => {
@@ -152,6 +145,16 @@ export async function deleteUser(id: string, actorId: string): Promise<{ tachesD
         check,
       );
     }
+    // les chefs concernés sont prévenus que ces tâches n'ont plus de responsable
+    await db.query(
+      `INSERT INTO notifications (user_id, type, message, task_id, project_id)
+       SELECT p.chef_id, 'TACHE_SANS_RESPONSABLE',
+              'La tâche « ' || t.titre || ' » (' || p.nom || ') n''a plus de responsable : le compte de ' || $2 || ' a été supprimé. Confiez-la à un autre employé.',
+              t.id, p.id
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+        WHERE t.assignee_id = $1 AND t.statut <> 'TERMINEE'`,
+      [id, `${user.prenom} ${user.nom}`],
+    );
     // Décision A3 : les tâches restantes deviennent non assignées.
     // Chaque désaffectation est tracée dans l'historique de la tâche.
     const unassigned = await db.query(

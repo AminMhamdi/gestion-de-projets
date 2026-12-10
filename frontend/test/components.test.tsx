@@ -59,7 +59,7 @@ describe('applyServerErrors', () => {
     expect(setError).toHaveBeenCalledWith('nom', expect.objectContaining({ message: 'Un projet porte déjà ce nom.' }), { shouldFocus: true });
   });
   it('affiche le message global si aucun champ ne correspond', () => {
-    const err = new ApiError(409, 'PROJECT_NOT_EMPTY', 'Ce projet contient 2 tâches.');
+    const err = new ApiError(409, 'PROJECT_NOT_FINISHED', 'Ce projet contient 2 tâches.');
     expect(applyServerErrors(err, vi.fn(), ['nom'])).toBe('Ce projet contient 2 tâches.');
   });
 });

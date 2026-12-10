@@ -1,4 +1,3 @@
-/** Composants d'interface de base du design system. */
 import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { AlertCircle } from 'lucide-react';
 import type { Tone } from '../lib/format';
@@ -53,7 +52,6 @@ interface FieldShellProps {
   children: (ids: { id: string; describedBy?: string }) => ReactNode;
 }
 
-/** Libellé + champ + aide + erreur, reliés pour les lecteurs d'écran. */
 export function FieldShell({ label, required, hint, error, counter, children }: FieldShellProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;

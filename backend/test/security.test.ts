@@ -1,6 +1,5 @@
-/** Sécurité : révocation à la déconnexion, caractère NUL, en-têtes, vérifications de disponibilité. */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { app, createUser, insertProject, insertTask, loginAs, PASSWORD, request, resetDb } from './helpers.js';
+import { app, createUser, insertProject, insertTask, loginAs, PASSWORD, request, resetDb, projectDates } from './helpers.js';
 
 beforeEach(resetDb);
 
@@ -28,7 +27,7 @@ describe('session', () => {
 describe('caractère NUL', () => {
   it('refusé dans le corps avec un message clair', async () => {
     const chef = await loginAs('CHEF_PROJET');
-    const res = await chef.agent.post('/api/projects').send({ nom: 'Projet\u0000X' });
+    const res = await chef.agent.post('/api/projects').send({ ...projectDates(), nom: 'Projet\u0000X' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/caractère nul/);
   });

@@ -1,8 +1,7 @@
-/** Création et modification d'une tâche par le chef de projet. */
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { addYearsISO, LIMITS, MAX_DEADLINE_YEARS, taskCreateSchema, TASK_PRIORITIES, TASK_STATUSES, type TaskDTO } from '@gp/shared';
+import { addYearsISO, LIMITS, MAX_DEADLINE_YEARS, taskFormSchema, TASK_PRIORITIES, TASK_STATUSES, type TaskDTO } from '@gp/shared';
 import type { z } from 'zod';
 import { taskApi, useAvailability, useEmployees, useMutate, useProjects } from '../api/hooks';
 import { Alert, useToast } from '../components/Feedback';
@@ -11,14 +10,12 @@ import { Button, SelectField, TextAreaField, TextField } from '../components/ui'
 import { formatDate, fullName, TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, todayLocal } from '../lib/format';
 import { applyServerErrors } from './useServerErrors';
 
-type FormIn = z.input<typeof taskCreateSchema>;
-type FormOut = z.output<typeof taskCreateSchema>;
+type FormIn = z.input<typeof taskFormSchema>;
+type FormOut = z.output<typeof taskFormSchema>;
 
 interface Props {
   task?: TaskDTO;
-  /** Projet imposé (création depuis la fiche projet). */
   projectId?: string;
-  /** Projet présélectionné mais modifiable. */
   defaultProjectId?: string;
   onClose: () => void;
 }
@@ -34,15 +31,30 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
 
   // Une date déjà dépassée reste acceptée tant qu'elle n'est pas modifiée.
   const minDate = task && task.dateLimite < today ? task.dateLimite : today;
-  const maxDate = addYearsISO(today, MAX_DEADLINE_YEARS);
-  const schema = taskCreateSchema
+  const yearsMax = addYearsISO(today, MAX_DEADLINE_YEARS);
+  const findProject = (id: string) => (projects.data ?? []).find((p) => p.id === id);
+  const fixedProject = findProject(task?.projectId ?? projectId ?? '');
+  const maxDate = fixedProject && fixedProject.dateFin < yearsMax ? fixedProject.dateFin : yearsMax;
+  const schema = taskFormSchema
     .refine((v) => v.dateLimite >= today || (task !== undefined && v.dateLimite === task.dateLimite), {
       message: "La date limite ne peut pas être dans le passé. Choisissez aujourd'hui ou une date future.",
       path: ['dateLimite'],
     })
-    .refine((v) => v.dateLimite <= maxDate || (task !== undefined && v.dateLimite === task.dateLimite), {
-      message: `Vérifiez l'année : la date limite doit être au plus tard le ${formatDate(maxDate)}.`,
+    .refine((v) => v.dateLimite <= yearsMax || (task !== undefined && v.dateLimite === task.dateLimite), {
+      message: `Vérifiez l'année : la date limite doit être au plus tard le ${formatDate(yearsMax)}.`,
       path: ['dateLimite'],
+    })
+    .superRefine((v, ctx) => {
+      // La date limite doit tomber dans la période du projet (le serveur revérifie).
+      if (task !== undefined && v.dateLimite === task.dateLimite) return;
+      const proj = findProject(v.projectId);
+      if (proj && v.dateLimite && (v.dateLimite < proj.dateDebut || v.dateLimite > proj.dateFin)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['dateLimite'],
+          message: `Choisissez une date comprise dans la période du projet, du ${formatDate(proj.dateDebut)} au ${formatDate(proj.dateFin)}.`,
+        });
+      }
     });
   const [pendingReopen, setPendingReopen] = useState<FormOut | null>(null);
 
@@ -106,6 +118,8 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
     !!selectedProject && titleChanged && cleanTitre.length >= LIMITS.taskTitle.min && cleanTitre.length <= LIMITS.taskTitle.max,
   );
   const titleTaken = availability === 'taken';
+  const selectedProj = findProject(selectedProject);
+  const dateMax = selectedProj && selectedProj.dateFin < yearsMax ? selectedProj.dateFin : yearsMax;
   const keepsPastDeadline = !!task && task.dateLimite < today && dateLimite === task.dateLimite && statut !== 'TERMINEE';
 
   return (
@@ -163,9 +177,9 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
             label="Date limite"
             type="date"
             required
-            min={minDate}
-            max={task && task.dateLimite > maxDate ? task.dateLimite : maxDate}
-            hint={`Entre aujourd’hui et le ${formatDate(maxDate)}.`}
+            min={selectedProj && selectedProj.dateDebut > minDate && !(task && task.dateLimite < selectedProj.dateDebut) ? selectedProj.dateDebut : minDate}
+            max={task && task.dateLimite > dateMax ? task.dateLimite : dateMax}
+            hint={selectedProj ? `Période du projet : du ${formatDate(selectedProj.dateDebut)} au ${formatDate(selectedProj.dateFin)}.` : `Entre aujourd’hui et le ${formatDate(maxDate)}.`}
             error={errors.dateLimite?.message}
             {...register('dateLimite')}
           />
@@ -184,13 +198,21 @@ export function TaskFormModal({ task, projectId, defaultProjectId, onClose }: Pr
               </option>
             ))}
           </SelectField>
-          <SelectField label="Statut" required error={errors.statut?.message} {...register('statut')}>
-            {TASK_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {TASK_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </SelectField>
+          {task ? (
+            <SelectField label="Statut" required error={errors.statut?.message} {...register('statut')}>
+              {TASK_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {TASK_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </SelectField>
+          ) : (
+            <div className="field">
+              <span className="field__label">Statut</span>
+              <div className="field__static">Non commencée</div>
+              <span className="field__hint">Une nouvelle tâche commence toujours ainsi.</span>
+            </div>
+          )}
           <div className="span-2">
             <TextAreaField
               label="Description"

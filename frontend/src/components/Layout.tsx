@@ -1,4 +1,3 @@
-/** Coque de l'application : fond animé, barre latérale en verre, transitions entre les pages. */
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { m } from 'framer-motion';
@@ -9,13 +8,13 @@ import { useAuth } from '../auth/AuthContext';
 import { fullName, initials, ROLE_LABELS } from '../lib/format';
 import { Button } from './ui';
 import { SettingsMenu } from './Settings';
+import { NotificationBell } from './Notifications';
 import { CommandPalette, useCommandPaletteShortcut } from './CommandPalette';
 import { NAV } from './navigation';
 import { LoadingRows } from './Feedback';
 import { TopProgress } from './TopProgress';
 import { prefetchAllPages, prefetchPage } from '../pages/lazy';
 
-/** Affiché pendant le tout premier chargement d'une page (quelques millisecondes en général). */
 function PageFallback() {
   return (
     <div className="glass page-fallback">
@@ -24,7 +23,6 @@ function PageFallback() {
   );
 }
 
-/** Nombre de tâches en retard dans le périmètre de l'utilisateur. */
 function useOverdueCount(role: Role): number {
   const dash = useDashboard(role !== 'EMPLOYE');
   const mine = useMyTasksSummary(role === 'EMPLOYE');
@@ -104,6 +102,7 @@ export function AppLayout() {
               <div className="brand__name">Gestion de projets</div>
               <div className="brand__sub">Espace de travail</div>
             </div>
+            <NotificationBell role={user.role} />
           </div>
           <button type="button" className="search-trigger" onClick={openPalette} aria-label="Recherche rapide (Ctrl+K)">
             <Search size={15} aria-hidden />

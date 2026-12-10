@@ -1,8 +1,3 @@
-/**
- * Recherche et filtrage des tâches (EF-13, EF-14) : titre, projet, statut,
- * priorité, membre, date limite, retard. Les filtres sont dans l'URL :
- * on peut partager ou recharger la page sans les perdre.
- */
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlarmClock, CalendarClock, CheckCircle2, Circle, Download, KanbanSquare, List, Loader, Plus, RotateCcw, Search } from 'lucide-react';
@@ -21,7 +16,6 @@ import { useDebounced } from '../lib/useDebounced';
 
 const FILTER_KEYS = ['q', 'projectId', 'statut', 'priorite', 'assigneeId', 'dateFrom', 'dateTo', 'overdue', 'dueSoon'] as const;
 
-/** Nombre maximal de cartes chargées en vue Kanban. */
 const KANBAN_LIMIT = 100;
 
 function MySummary() {
@@ -86,7 +80,7 @@ export function TasksPage() {
     ...Object.fromEntries(FILTER_KEYS.map((k) => [k, get(k) || undefined])),
     sort: get('sort') || 'dateLimite',
     order: get('order') || 'asc',
-    page: Number(get('page')) || 1,
+    page: Math.min(10_000, Math.max(1, Math.floor(Number(get('page'))) || 1)),
     pageSize: 20,
   };
   const kanban = get('vue') === 'kanban';

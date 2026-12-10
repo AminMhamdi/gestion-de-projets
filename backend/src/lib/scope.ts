@@ -1,10 +1,3 @@
-/**
- * Périmètre de visibilité par rôle (matrice des permissions) :
- * - Administrateur : tout ;
- * - Chef de projet : ses projets et leurs tâches ;
- * - Employé : les projets où il a au moins une tâche (décision A2) et ses tâches.
- * Les fragments SQL n'utilisent que des paramètres positionnels.
- */
 import type { AuthUser } from '../middleware/auth.js';
 
 export function projectScope(actor: AuthUser, alias: string, params: unknown[]): string {
@@ -23,5 +16,4 @@ export function taskScope(actor: AuthUser, taskAlias: string, projectAlias: stri
   return `${taskAlias}.assignee_id = ${p}`;
 }
 
-/** Échappe les jokers LIKE d'une saisie utilisateur. */
 export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

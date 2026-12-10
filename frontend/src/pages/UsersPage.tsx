@@ -1,5 +1,5 @@
-/** Gestion des comptes (administrateur) : RG-06, A3, A4, A11. */
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Pencil, Plus, Search, Trash2, UserX } from 'lucide-react';
 import type { Role, UserDeletionCheckDTO, UserDTO } from '@gp/shared';
 import { ApiError, errorMessage } from '../api/client';
@@ -107,14 +107,31 @@ function DeleteUserFlow({ user, onClose }: { user: UserDTO; onClose: () => void 
 
 export function UsersPage() {
   const { user: me } = useAuth();
-  const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<Role | ''>('');
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const roleParam = params.get('role') ?? '';
+  const roleFilter: Role | '' = roleParam === 'ADMIN' || roleParam === 'CHEF_PROJET' || roleParam === 'EMPLOYE' ? roleParam : '';
+  const sort = params.get('tri') === 'recent' ? 'recent' : 'nom';
   const q = useDebounced(search.trim());
+  const setParam = (k: string, v: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, v);
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
+  const setRoleFilter = (r: Role | '') => setParam('role', r);
+  useEffect(() => {
+    if (q !== (params.get('q') ?? '')) setParam('q', q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const users = useUsers(q || undefined);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<UserDTO | null>(null);
   const [deleting, setDeleting] = useState<UserDTO | null>(null);
-  const rows = (users.data ?? []).filter((u) => !roleFilter || u.role === roleFilter);
+  const rows = (users.data ?? [])
+    .filter((u) => !roleFilter || u.role === roleFilter)
+    .sort((a, b) => (sort === 'recent' ? b.createdAt.localeCompare(a.createdAt) : 0));
+  const countRole = (r: Role | '') => (users.data ?? []).filter((u) => !r || u.role === r).length;
 
   return (
     <>
@@ -136,9 +153,14 @@ export function UsersPage() {
           {(['', 'CHEF_PROJET', 'EMPLOYE', 'ADMIN'] as const).map((r) => (
             <button key={r || 'all'} aria-pressed={roleFilter === r} onClick={() => setRoleFilter(r)}>
               {r ? ROLE_LABELS[r] : 'Tous'}
+              {users.data ? <span className="segmented__count">{countRole(r)}</span> : null}
             </button>
           ))}
         </div>
+        <select className="select" aria-label="Trier les utilisateurs" value={sort} style={{ width: 'auto' }} onChange={(e) => setParam('tri', e.target.value === 'nom' ? '' : e.target.value)}>
+          <option value="nom">Trier par nom</option>
+          <option value="recent">Ajoutés récemment</option>
+        </select>
       </div>
       <section className="glass">
         {users.isPending ? (

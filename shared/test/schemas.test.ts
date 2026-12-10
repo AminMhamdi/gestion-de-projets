@@ -39,14 +39,19 @@ describe('userCreateSchema', () => {
 });
 
 describe('projectCreateSchema', () => {
-  it('nom normalisé', () => expect(projectCreateSchema.parse({ nom: '  Site   web ' }).nom).toBe('Site web'));
+  const dates = { dateDebut: '2027-01-01', dateFin: '2027-03-31' };
+  it('nom normalisé', () => expect(projectCreateSchema.parse({ ...dates, nom: '  Site   web ' }).nom).toBe('Site web'));
   it('bornes 3 et 100', () => {
-    expect(projectCreateSchema.safeParse({ nom: 'ab' }).success).toBe(false);
-    expect(projectCreateSchema.safeParse({ nom: 'abc' }).success).toBe(true);
-    expect(projectCreateSchema.safeParse({ nom: 'a'.repeat(100) }).success).toBe(true);
-    expect(projectCreateSchema.safeParse({ nom: 'a'.repeat(101) }).success).toBe(false);
+    expect(projectCreateSchema.safeParse({ ...dates, nom: 'ab' }).success).toBe(false);
+    expect(projectCreateSchema.safeParse({ ...dates, nom: 'abc' }).success).toBe(true);
+    expect(projectCreateSchema.safeParse({ ...dates, nom: 'a'.repeat(100) }).success).toBe(true);
+    expect(projectCreateSchema.safeParse({ ...dates, nom: 'a'.repeat(101) }).success).toBe(false);
   });
-  it('description vide → null', () => expect(projectCreateSchema.parse({ nom: 'abc', description: '  ' }).description).toBeNull());
+  it('description vide → null', () => expect(projectCreateSchema.parse({ ...dates, nom: 'abc', description: '  ' }).description).toBeNull());
+  it('dates obligatoires', () => expect(projectCreateSchema.safeParse({ nom: 'abc' }).success).toBe(false));
+  it('fin avant le début refusée', () =>
+    expect(firstError(projectCreateSchema.safeParse({ nom: 'abc', dateDebut: '2027-02-01', dateFin: '2027-01-31' }))).toMatch(/postérieure ou égale/));
+  it('fin le jour du début acceptée', () => expect(projectCreateSchema.safeParse({ nom: 'abc', dateDebut: '2027-02-01', dateFin: '2027-02-01' }).success).toBe(true));
   it('nom composé d’espaces refusé', () => expect(firstError(projectCreateSchema.safeParse({ nom: '    ' }))).toMatch(/obligatoire/));
 });
 
@@ -60,6 +65,11 @@ describe('taskCreateSchema', () => {
   });
   it('date impossible refusée', () => expect(taskCreateSchema.safeParse({ ...base, dateLimite: '2027-02-30' }).success).toBe(false));
   it('statut hors liste refusé', () => expect(taskCreateSchema.safeParse({ ...base, statut: 'BLOQUEE' }).success).toBe(false));
+  it('une nouvelle tâche ne peut pas être créée « En cours » ou « Terminée »', () => {
+    expect(firstError(taskCreateSchema.safeParse({ ...base, statut: 'EN_COURS' }))).toMatch(/toujours créée/);
+    expect(taskCreateSchema.safeParse({ ...base, statut: 'TERMINEE' }).success).toBe(false);
+    expect(taskCreateSchema.safeParse({ ...base, statut: 'NON_COMMENCEE' }).success).toBe(true);
+  });
   it('projet obligatoire', () => expect(taskCreateSchema.safeParse({ ...base, projectId: undefined }).success).toBe(false));
 });
 

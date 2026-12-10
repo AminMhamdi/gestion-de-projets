@@ -1,7 +1,3 @@
-/**
- * Client HTTP de l'API. Le jeton de session vit dans un cookie httpOnly :
- * le frontend ne le lit jamais. Les erreurs sont normalisées en ApiError.
- */
 import type { ApiErrorBody } from '@gp/shared';
 
 export class ApiError extends Error {
@@ -19,10 +15,19 @@ export class ApiError extends Error {
 
 type Listener = (code: string) => void;
 const unauthorizedListeners = new Set<Listener>();
-/** Notifié quand une requête authentifiée reçoit 401 (session expirée, révoquée…). */
+// appelé sur un 401 (session expirée ou révoquée)
 export function onUnauthorized(listener: Listener): () => void {
   unauthorizedListeners.add(listener);
   return () => unauthorizedListeners.delete(listener);
+}
+
+const forbiddenListeners = new Set<() => void>();
+// Notifié quand une requête reçoit 403. Cause fréquente : une connexion avec
+// un autre compte dans un autre onglet a remplacé le cookie de session (il est
+// partagé par tous les onglets) ; l'application revérifie alors qui est connecté.
+export function onForbidden(listener: () => void): () => void {
+  forbiddenListeners.add(listener);
+  return () => forbiddenListeners.delete(listener);
 }
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -77,6 +82,7 @@ export async function api<T>(
       (e as { details?: unknown } | undefined)?.details,
     );
     if (res.status === 401 && path !== '/auth/login') unauthorizedListeners.forEach((l) => l(err.code));
+    if (res.status === 403) forbiddenListeners.forEach((l) => l());
     throw err;
   }
   return data as T;

@@ -1,9 +1,3 @@
-/**
- * Crée (ou réinitialise) un compte administrateur — décision A11 : les
- * administrateurs ne se créent pas depuis l'interface.
- * Usage : npm run db:create-admin -- --email admin@exemple.com --prenom Ali --nom Ben
- * Le mot de passe est lu dans ADMIN_PASSWORD (jamais en argument : il resterait dans l'historique).
- */
 import { parseArgs } from 'node:util';
 import { emailSchema, passwordSchema } from '@gp/shared';
 import { pool } from '../db/pool.js';

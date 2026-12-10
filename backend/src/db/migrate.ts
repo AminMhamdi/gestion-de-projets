@@ -1,7 +1,3 @@
-/**
- * Exécuteur de migrations : applique dans l'ordre les fichiers SQL de
- * /migrations non encore appliqués, chacun dans sa propre transaction.
- */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

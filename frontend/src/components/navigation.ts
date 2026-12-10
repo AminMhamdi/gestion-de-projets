@@ -1,4 +1,3 @@
-/** Entrées de navigation par rôle (barre latérale et recherche rapide). */
 import { CalendarDays, CheckSquare, FolderKanban, LayoutDashboard, ListChecks, Users } from 'lucide-react';
 import type { Role } from '@gp/shared';
 
@@ -8,7 +7,6 @@ export interface NavItem {
   icon: typeof LayoutDashboard;
   roles: Role[];
   section: 'Principal' | 'Pilotage' | 'Administration';
-  /** Affiche le nombre de tâches en retard (donnée réelle). */
   overdueBadge?: boolean;
 }
 
